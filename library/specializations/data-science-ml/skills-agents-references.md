@@ -239,7 +239,7 @@ This document provides external references to community-created Claude skills, a
 | Resource | Type | URL | Description |
 |----------|------|-----|-------------|
 | PostgreSQL MCP Server | MCP Server | https://www.pulsemcp.com/servers/modelcontextprotocol-postgres | Direct PostgreSQL database integration with PostGIS support |
-| MintMCP Gateway | MCP Server | https://www.mintmcp.com/ | SOC 2 compliant connection to 30+ database types including PostgreSQL, MySQL, BigQuery |
+| Mintive Gateway | MCP Server | https://mintive.com/ | SOC 2 compliant connection to 30+ database types including PostgreSQL, MySQL, BigQuery |
 | Snowflake MCP | Reference | Multiple implementations | Various Snowflake MCP servers available in awesome-mcp-servers lists |
 
 ---
