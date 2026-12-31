@@ -65,7 +65,7 @@ Analyze code and algorithms to determine:
 **AST MCP Server** - Advanced code structure analysis:
 ```bash
 # Provides AST parsing and complexity analysis
-npm install -g @angrysky56/ast-mcp-server
+git clone https://github.com/angrysky56/ast-mcp-server
 ```
 
 **Code Analysis MCP** - Natural language code exploration:

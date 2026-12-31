@@ -313,8 +313,7 @@ This skill can leverage the following MCP servers for enhanced capabilities:
 ### TLS MCP Server (malaya-zemlya)
 
 ```bash
-# Add to Claude
-claude mcp add tls-mcp -- npx @malaya-zemlya/tls-mcp
+git clone https://github.com/malaya-zemlya/tls-mcp
 ```
 
 **Capabilities:**

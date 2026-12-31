@@ -191,7 +191,7 @@ Analyze TLS certificates with AI assistance.
 
 **Installation:**
 ```bash
-claude mcp add tls-mcp -- npx @malaya-zemlya/tls-mcp
+git clone https://github.com/malaya-zemlya/tls-mcp
 ```
 
 **GitHub:** https://github.com/malaya-zemlya/tls-mcp
