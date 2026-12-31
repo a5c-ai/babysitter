@@ -42,10 +42,7 @@ Generate editor plugins and tools for team workflows.
 For direct Unreal Editor integration:
 
 ```bash
-# Using pip
-pip install unreal-mcp
-
-# Or clone and install
+# Clone and install
 git clone https://github.com/chongdashu/unreal-mcp
 cd unreal-mcp
 pip install -e .

@@ -203,7 +203,9 @@ Parametric 3D modeling for robot parts.
 
 **Installation:**
 ```bash
-pip install cadquery-mcp-server
+git clone https://github.com/rishigundakaram/cadquery-mcp-server
+cd cadquery-mcp-server
+uv sync
 ```
 
 ### FreeCAD MCP Server

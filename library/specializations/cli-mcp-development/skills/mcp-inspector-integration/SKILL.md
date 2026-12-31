@@ -103,8 +103,8 @@ createServer();
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "debug": "MCP_DEBUG_LOG=./debug.log tsx src/index.ts",
-    "inspect": "npx @anthropic/mcp-inspector node dist/index.js",
-    "test:mcp": "npx @anthropic/mcp-inspector --test node dist/index.js"
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
+    "test:mcp": "npx @modelcontextprotocol/inspector --cli node dist/index.js"
   }
 }
 ```

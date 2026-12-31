@@ -532,7 +532,7 @@ steps:
 
 Common patterns:
 - Install npm MCP server packages: npm install -g @scope/mcp-server
-- Install Python MCP servers: pip install mcp-server-name
+- Install Python MCP servers: pip install <package-name>
 - Start background MCP servers: npx @scope/mcp-server --stdio &
 - Set up authentication tokens: export API_KEY=$COPILOT_SECRET_KEY
 

@@ -406,11 +406,7 @@ This skill can leverage the following MCP servers for enhanced capabilities:
 ### Wireshark MCP Server
 
 ```bash
-# Install from npm
-npm install -g @sarthaksiddha/wireshark-mcp
-
-# Add to Claude
-claude mcp add wireshark -- npx @sarthaksiddha/wireshark-mcp
+git clone https://github.com/sarthaksiddha/Wireshark-mcp
 ```
 
 **Capabilities:**

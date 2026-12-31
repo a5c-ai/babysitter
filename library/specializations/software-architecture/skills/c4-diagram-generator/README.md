@@ -17,8 +17,7 @@ The `c4-diagram-generator` skill provides specialized capabilities for generatin
 The skill is included in the babysitter-sdk. For enhanced capabilities:
 
 ```bash
-# Install Structurizr CLI
-npm install -g @structurizr/cli
+# Structurizr CLI: https://docs.structurizr.com/cli
 
 # Install Mermaid CLI
 npm install -g @mermaid-js/mermaid-cli
