@@ -2,6 +2,13 @@
 
 Describe what this PR changes and why.
 
+## Target branch
+
+- [ ] `main`: a repair or a small contribution (bug fix without a change to a public command, docs, one library item, a test)
+- [ ] `staging`: everything else
+
+See "Branches and Releases" in `CONTRIBUTING.md`.
+
 ## Testing
 
 - [ ] `npm test`

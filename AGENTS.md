@@ -12,6 +12,10 @@ Always use the Babysitter skill to fulfill user requests in this repo, but not a
 
 Those rules are captured in more detail in [docs/agent-reference/process-authoring.md](./docs/agent-reference/process-authoring.md).
 
+## Branches
+
+Pull requests for repairs and small contributions go to `main`; everything else goes to `staging`. A release is a merge of `staging` into `main`. The full rule is in [CONTRIBUTING.md](./CONTRIBUTING.md#branches-and-releases).
+
 ## Reference Map
 
 - [docs/agent-reference/README.md](./docs/agent-reference/README.md)
