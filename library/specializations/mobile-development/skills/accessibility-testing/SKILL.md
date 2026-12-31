@@ -78,7 +78,7 @@ dependencies {
 ```bash
 # Accessibility testing CLI tools
 npm install -g @axe-core/cli
-pip install accessibility-checker
+npm install -g accessibility-checker
 ```
 
 ## Usage Patterns

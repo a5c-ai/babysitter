@@ -23,7 +23,7 @@ brew install adr-tools
 npm install -g log4brains
 
 # Install adr-viewer
-npm install -g adr-viewer
+pip install adr-viewer
 ```
 
 ## Usage

@@ -37,10 +37,7 @@ To add MCP server integration:
 
 ```bash
 # AWS MCP Server
-claude mcp add aws -- npx aws-mcp-server
-
-# Or via npm
-npm install -g aws-mcp-server
+claude mcp add aws -- uvx aws-mcp
 ```
 
 ## Usage
@@ -219,7 +216,7 @@ Primary MCP server for AWS operations.
 
 **Installation:**
 ```bash
-claude mcp add aws -- npx aws-mcp-server
+claude mcp add aws -- uvx aws-mcp
 ```
 
 **GitHub:** https://github.com/alexei-led/aws-mcp-server

@@ -29,7 +29,7 @@ To add MCP server integration:
 ```bash
 # ROS MCP Server for natural language robot control
 # Requires rosbridge_server running on the robot
-pip install robotmcp
+claude mcp add ros-mcp -- uvx ros-mcp --transport=stdio
 ```
 
 ## Usage
@@ -196,7 +196,7 @@ Primary MCP server for ROS/ROS2 robot control.
 
 **Installation:**
 ```bash
-pip install robotmcp
+claude mcp add ros-mcp -- uvx ros-mcp --transport=stdio
 # Run rosbridge on robot
 ros2 launch rosbridge_server rosbridge_websocket_launch.xml
 ```

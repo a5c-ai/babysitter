@@ -32,7 +32,7 @@
  *   forkBranch: 'my-feature',
  *   projectDir: '.',
  *   compatibilityCommand: 'npm test',
- *   snapshotCommand: 'npx ts-morph-exports src/index.ts',
+ *   snapshotCommand: 'npm run snapshot',
  * });
  *
  * if (!result.passed) {

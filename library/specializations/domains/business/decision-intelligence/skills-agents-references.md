@@ -375,11 +375,6 @@ pip install jinja2 markdown quarto nbconvert openai anthropic
 pip install prophet statsforecast darts sktime neuralforecast gluonts arch
 ```
 
-#### npm Packages
-```bash
-npm install ml-timeseries-js forecast
-```
-
 #### Key Resources
 - [Forecasting: Principles and Practice](https://otexts.com/fpp3/)
 - [Prophet Documentation](https://facebook.github.io/prophet/)
@@ -583,7 +578,7 @@ pip install deap pymoo geneticalgorithm2 pygmo
 
 #### Python Packages
 ```bash
-pip install markdown sqlite3 pandas jinja2 notion-client
+pip install markdown pandas jinja2 notion-client
 ```
 
 #### Key Resources

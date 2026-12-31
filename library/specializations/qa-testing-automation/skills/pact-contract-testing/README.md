@@ -154,7 +154,7 @@ jobs:
       - run: npm ci
       - run: npm run test:contract
       - run: |
-          npx pact-broker publish ./pacts \
+          npx --package=@pact-foundation/pact-cli pact-broker publish ./pacts \
             --consumer-app-version ${{ github.sha }} \
             --broker-base-url ${{ secrets.PACT_BROKER_URL }} \
             --broker-token ${{ secrets.PACT_BROKER_TOKEN }}

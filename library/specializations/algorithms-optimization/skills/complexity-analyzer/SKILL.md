@@ -71,7 +71,7 @@ npm install -g @angrysky56/ast-mcp-server
 **Code Analysis MCP** - Natural language code exploration:
 ```bash
 # Deep code understanding with data flow analysis
-npm install -g code-analysis-mcp
+git clone https://github.com/saiprashanths/code-analysis-mcp
 ```
 
 ### Web-Based Tools

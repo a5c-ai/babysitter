@@ -29,10 +29,7 @@ curl http://localhost:8080/JSON/core/view/version/
 To add MCP server integration:
 
 ```bash
-# Option 1: Python-based ZAP MCP
-pip install zap-mcp
-
-# Option 2: Spring Boot ZAP MCP
+# Spring Boot ZAP MCP
 # See: https://github.com/dtkmn/mcp-zap-server
 ```
 

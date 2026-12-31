@@ -19,9 +19,6 @@ The skill is included in the babysitter-sdk. Install optional dependencies:
 ```bash
 # Style Dictionary for advanced transformations
 npm install style-dictionary
-
-# Token validation
-npm install design-token-validator
 ```
 
 ## Usage
