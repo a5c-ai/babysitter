@@ -29,6 +29,16 @@ babysitter --help          # agent-facing commands (default)
 babysitter --help-human    # human-facing SDK/install commands
 ```
 
+The install also links `adapters-hooks`, the command that the Babysitter
+plugins for Claude Code, Codex and the other harnesses call for every hook.
+It is the same program that `@a5c-ai/babysitter-sdk` provides; this package
+only puts it on your PATH, because npm links the commands of the package you
+name and not those of its dependencies.
+
+Install either this package or `@a5c-ai/babysitter-sdk` globally, not both:
+both provide `babysitter` and `adapters-hooks`, and npm stops with `EEXIST`
+when a second package wants to link a command that is already there.
+
 For agent runtime orchestration commands such as `call`, `yolo`,
 `invoke`, `resume`, `start-server`, and `tui`, install the optional agent CLI:
 
