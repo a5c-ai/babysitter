@@ -24,12 +24,7 @@ The `owasp-security-scanner` skill provides automated OWASP Top 10 vulnerability
 
 The skill is included in the babysitter-sdk. No additional installation required.
 
-For MCP integration:
-
-```bash
-# Install ZAP-MCP
-npm install -g zap-mcp
-```
+For MCP integration, see [ZAP-MCP](#zap-mcp).
 
 ## Usage
 
@@ -279,11 +274,6 @@ AI-powered integration between OWASP ZAP and Claude.
 - Result parsing and analysis
 - Vulnerability assessment
 - Remediation guidance
-
-**Installation:**
-```bash
-npm install -g zap-mcp
-```
 
 **GitHub:** https://github.com/ajtazer/ZAP-MCP
 

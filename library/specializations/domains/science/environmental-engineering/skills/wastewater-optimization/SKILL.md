@@ -90,7 +90,7 @@ pip install numpy scipy pandas matplotlib
 ### Optional Dependencies
 ```bash
 # For process simulation
-pip install python-control
+pip install control
 
 # For optimization
 pip install scipy pymoo

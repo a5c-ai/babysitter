@@ -33,7 +33,7 @@ For MCP integration:
 
 ```bash
 # Install Trivy MCP
-npm install -g trivy-mcp
+trivy plugin install mcp
 ```
 
 ## Usage
@@ -277,7 +277,7 @@ Official Aqua Security MCP plugin for Trivy vulnerability scanning.
 
 **Installation:**
 ```bash
-npm install -g trivy-mcp
+trivy plugin install mcp
 ```
 
 **GitHub:** https://github.com/aquasecurity/trivy-mcp

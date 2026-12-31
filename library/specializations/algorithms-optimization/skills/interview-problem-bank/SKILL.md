@@ -257,14 +257,6 @@ interview-problem-bank daily --count 3 --user progress.json
 
 ## Integration Options
 
-### MCP Server
-
-**InterviewReady MCP Server**:
-```bash
-# Access curated interview content
-npm install -g interviewready-mcp-server
-```
-
 ### External Resources
 
 - [Tech Interview Handbook](https://github.com/yangshun/tech-interview-handbook)

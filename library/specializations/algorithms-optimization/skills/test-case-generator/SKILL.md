@@ -69,7 +69,7 @@ Generate test cases for:
 
 **QuickTest CLI** - Comprehensive CP testing tool:
 ```bash
-npm install -g quicktest-cli
+# Install: https://github.com/LuchoBazz/quicktest
 
 # Compare against brute force
 qt cmp --solution solution.cpp --brute brute.cpp --gen gen.cpp

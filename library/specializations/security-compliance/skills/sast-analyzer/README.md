@@ -35,12 +35,7 @@ The `sast-analyzer` skill provides Static Application Security Testing (SAST) or
 
 The skill is included in the babysitter-sdk. No additional installation required.
 
-For MCP integration:
-
-```bash
-# Install sast-mcp for comprehensive tool integration
-npm install -g sast-mcp
-```
+For MCP integration, see [sast-mcp](#sast-mcp).
 
 ## Usage
 
@@ -278,11 +273,6 @@ Comprehensive MCP server integrating 23+ security tools with Claude Code.
 - Gosec, Brakeman, Bearer
 - OWASP Dependency-Check
 - And more...
-
-**Installation:**
-```bash
-npm install -g sast-mcp
-```
 
 **GitHub:** https://github.com/Sengtocxoen/sast-mcp
 

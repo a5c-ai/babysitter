@@ -343,7 +343,7 @@ npx @redocly/cli build-docs openapi.yaml -o docs/index.html
 oasdiff breaking old-api.yaml new-api.yaml
 
 # Generate code samples
-npx openapi-generator-cli generate -i openapi.yaml -g typescript-fetch -o ./sdk
+npx @openapitools/openapi-generator-cli generate -i openapi.yaml -g typescript-fetch -o ./sdk
 ```
 
 ## Best Practices Applied

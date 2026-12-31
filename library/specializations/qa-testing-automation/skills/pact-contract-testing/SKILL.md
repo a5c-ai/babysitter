@@ -263,7 +263,7 @@ jobs:
 
       - name: Publish pacts
         run: |
-          npx pact-broker publish ./pacts \
+          npx --package=@pact-foundation/pact-cli pact-broker publish ./pacts \
             --consumer-app-version ${{ github.sha }} \
             --branch ${{ github.ref_name }} \
             --broker-base-url $PACT_BROKER_URL \

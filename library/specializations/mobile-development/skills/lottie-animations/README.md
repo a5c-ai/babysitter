@@ -211,9 +211,6 @@ fun ScrollAnimation(scrollState: ScrollState) {
 ### Debug Commands
 
 ```bash
-# Validate Lottie JSON
-npx lottie-validator animation.json
-
 # Check file size
 ls -lh animation.json
 
