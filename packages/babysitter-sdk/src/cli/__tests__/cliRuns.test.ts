@@ -605,6 +605,58 @@ describe("babysitter run:create CLI", () => {
     expect((await fs.readdir(runsRoot)).sort()).toEqual(before.sort());
   });
 
+  it("refuses in a dry run what the real call refuses: --session-id under an auto-resolving harness (issue #2132)", async () => {
+    const entryFile = await writeEntrypoint("processes/conflict-dry.mjs", `export async function process() { return true; }\n`);
+    process.env.AGENT_SESSION_ID = "env-session";
+    const before = await fs.readdir(runsRoot);
+
+    const cli = createBabysitterCli();
+    const exitCode = await cli.run([
+      "run:create",
+      "--runs-dir",
+      runsRoot,
+      "--process-id",
+      "ci/conflict-dry",
+      "--entry",
+      `${entryFile}#process`,
+      "--harness",
+      "claude-code",
+      "--session-id",
+      "explicit-session",
+      "--dry-run",
+      "--json",
+    ]);
+
+    expect(exitCode).toBe(1);
+    const payload = readLastJsonLine(logSpy);
+    expect(payload).toMatchObject({ error: "SESSION_ID_CONFLICT" });
+    expect(payload.dryRun).toBeUndefined();
+    expect((await fs.readdir(runsRoot)).sort()).toEqual(before.sort());
+  });
+
+  it("a dry run reports a missing entry file, and does not run the code of one that is there (issue #2132)", async () => {
+    const cli = createBabysitterCli();
+    const missing = path.join(runsRoot, "processes", "not-there.mjs");
+    const missingExit = await cli.run([
+      "run:create", "--runs-dir", runsRoot, "--process-id", "ci/missing", "--entry", `${missing}#process`, "--dry-run", "--json",
+    ]);
+    expect(missingExit).toBe(1);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Process entry file not found"));
+
+    const marker = path.join(runsRoot, "loaded.marker");
+    const entryFile = await writeEntrypoint(
+      "processes/leaves-a-mark.mjs",
+      `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "loaded");\nexport async function process() { return true; }\n`,
+    );
+    const presentExit = await cli.run([
+      "run:create", "--runs-dir", runsRoot, "--process-id", "ci/present", "--entry", `${entryFile}#process`, "--dry-run", "--json",
+    ]);
+    expect(presentExit).toBe(0);
+    expect(readLastJsonLine(logSpy)).toMatchObject({ dryRun: true });
+    await expect(fs.access(marker)).rejects.toThrow();
+    expect(await listRunDirs()).toHaveLength(0);
+  });
+
   it("accepts --prompt flag and persists prompt in metadata and journal", async () => {
     const entryFile = await writeEntrypoint("processes/prompted.mjs", `export async function process() {\n  return "prompted";\n}\n`);
 

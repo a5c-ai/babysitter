@@ -82,7 +82,33 @@ export async function handleRunCreate(parsed: ParsedArgs): Promise<number> {
     }
   }
 
+  // The harness and session checks come before the dry run, so that a dry
+  // run refuses what the real call would refuse. They read and write nothing.
+  const requestedHarness = parsed.harness ?? (parsed.sessionId ? getAdapter().name : undefined);
+  const detectedAdapter = parsed.harness ? getAdapterByName(parsed.harness) : getAdapter();
+  const shouldBindSession = parsed.sessionId !== undefined || parsed.harness !== undefined || (detectedAdapter && detectedAdapter.name !== "custom");
+  const adapter = shouldBindSession ? detectedAdapter : undefined;
+  if (parsed.sessionId && adapter?.autoResolvesSessionId?.()) {
+    const message = `The "${adapter.name}" harness auto-detects session IDs. Do not pass --session-id explicitly when running inside ${adapter.name}.`;
+    if (parsed.json) {
+      console.log(JSON.stringify({ error: "SESSION_ID_CONFLICT", message }));
+    } else {
+      process.stderr.write(`Error: ${message}\n`);
+    }
+    return 1;
+  }
+
   if (parsed.dryRun) {
+    // A dry run only looks whether the entry file is there. It does not load
+    // the module, because loading runs the file's own code.
+    if (!isBareRun && absoluteImportPath) {
+      try {
+        await fs.access(absoluteImportPath);
+      } catch {
+        console.error(`Process entry file not found: ${absoluteImportPath}. Ensure the path is correct and points to a valid JS/TS module.`);
+        return 1;
+      }
+    }
     const summary = {
       dryRun: true,
       runsDir,
@@ -112,20 +138,6 @@ export async function handleRunCreate(parsed: ParsedArgs): Promise<number> {
       console.error(error instanceof Error ? error.message : String(error));
       return 1;
     }
-  }
-
-  const requestedHarness = parsed.harness ?? (parsed.sessionId ? getAdapter().name : undefined);
-  const detectedAdapter = parsed.harness ? getAdapterByName(parsed.harness) : getAdapter();
-  const shouldBindSession = parsed.sessionId !== undefined || parsed.harness !== undefined || (detectedAdapter && detectedAdapter.name !== "custom");
-  const adapter = shouldBindSession ? detectedAdapter : undefined;
-  if (parsed.sessionId && adapter?.autoResolvesSessionId?.()) {
-    const message = `The "${adapter.name}" harness auto-detects session IDs. Do not pass --session-id explicitly when running inside ${adapter.name}.`;
-    if (parsed.json) {
-      console.log(JSON.stringify({ error: "SESSION_ID_CONFLICT", message }));
-    } else {
-      process.stderr.write(`Error: ${message}\n`);
-    }
-    return 1;
   }
 
   const sessionId = adapter?.resolveSessionId(parsed);

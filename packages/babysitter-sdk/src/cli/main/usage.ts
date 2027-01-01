@@ -138,6 +138,10 @@ const GLOBAL_FLAGS_USAGE = `Global flags:
   --help-human       Show human-facing help text.
   --version, -v      Show CLI version.
 
+run:create and --session-id:
+  A harness that detects the session id itself (for example claude-code) refuses
+  --session-id with SESSION_ID_CONFLICT. --dry-run reports the same refusal.
+
 Runs storage defaults:
   global scope       ~/.a5c/runs
   repo scope         <repo>/.a5c/runs (set BABYSITTER_RUNS_SCOPE=repo)`;
