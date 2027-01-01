@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "commonjs",
   "bin": {
-    "babysitter": "bin/babysitter.js"
+    "babysitter": "bin/babysitter.js",
+    "adapters-hooks": "bin/adapters-hooks.js"
   },
   "files": [
     "bin/",
