@@ -1,0 +1,12 @@
+{
+  "name": "fix011-sibling-provider",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sibling-test stand-in: the provider as the registry has it, same version, without new-feature.js.",
+  "license": "MIT",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "README.md"
+  ]
+}

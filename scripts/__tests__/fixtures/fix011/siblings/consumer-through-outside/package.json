@@ -1,0 +1,15 @@
+{
+  "name": "fix011-sibling-consumer-through-outside",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sibling-test stand-in: reaches the provider only through a package outside the tree.",
+  "license": "MIT",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "dependencies": {
+    "fix011-sibling-bridge": "1.0.0"
+  }
+}

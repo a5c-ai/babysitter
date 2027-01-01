@@ -1,0 +1,12 @@
+{
+  "name": "fix011-sibling-undeclared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sibling-test stand-in: imports the provider without declaring it.",
+  "license": "MIT",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "README.md"
+  ]
+}

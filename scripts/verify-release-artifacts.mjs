@@ -14,7 +14,14 @@
  *   5. installs the tarball into a fresh temporary npm project outside the
  *      repository (no workspace links; lifecycle scripts disabled by default —
  *      packages that genuinely need install scripts must be allowlisted in
- *      scripts/known-package-defects.json `installScripts`). Packages listed by
+ *      scripts/known-package-defects.json `installScripts`). Every package of
+ *      this tree that the package depends on, directly or through another, is
+ *      installed from the tarball packed in the SAME run, never from the
+ *      registry: a release publishes all packages together, so a package must
+ *      be proven against the siblings that will be published with it, not
+ *      against the ones published before. After the install the verifier reads
+ *      what npm put in place and fails, naming the package and its source, if
+ *      any package of this tree came from anywhere else. Packages listed by
  *      `nonHoistedVerificationPackages` (scripts/lib/release-matrix.cjs) are
  *      installed with `--install-strategy=nested` so a hoisted `node_modules`
  *      cannot supply an undeclared dependency (FIX-006);
@@ -53,7 +60,8 @@
  *   --list                   print the authoritative inventory JSON and exit
  *
  * Never publishes, never mutates the registry. Installing a tarball may fetch
- * its (declared) dependencies from the npm registry read-only.
+ * its (declared) dependencies from the npm registry read-only, except the
+ * packages of this tree: those come from this run's tarballs only.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -259,7 +267,114 @@ function createStepRecorder(report) {
 
 class StepFailure extends Error {}
 
-function verifyPackage({ pkg, options, tempRoot, installScriptAllowlist, nonHoistedPackages }) {
+function internalDependencyNames(manifest, byName) {
+  return Object.keys({
+    ...manifest.dependencies,
+    ...manifest.optionalDependencies,
+    ...manifest.peerDependencies,
+  }).filter((dep) => byName.has(dep));
+}
+
+/**
+ * Every package of this tree that `name` depends on, directly or through
+ * another package of the tree (the package itself is not in the result).
+ */
+function siblingClosure(name, byName) {
+  const closure = new Set();
+  const visit = (current) => {
+    for (const dep of internalDependencyNames(byName.get(current).manifest, byName)) {
+      if (dep === name || closure.has(dep)) continue;
+      closure.add(dep);
+      visit(dep);
+    }
+  };
+  visit(name);
+  return [...closure].sort();
+}
+
+/** `file:` spec with an absolute path, so it means the same at every depth of the install. */
+function tarballSpec(tarballPath) {
+  return `file:${path.resolve(tarballPath).split(path.sep).join('/')}`;
+}
+
+/**
+ * Packs one package directory exactly as the publish helper does and returns
+ * where the tarball is, what is in it, and its integrity as npm computed it.
+ */
+function packTarball(packageDir, destinationDir) {
+  fs.mkdirSync(destinationDir, { recursive: true });
+  const output = exec(
+    'npm',
+    ['pack', '--json', '--ignore-scripts', '--pack-destination', destinationDir],
+    { cwd: packageDir },
+  );
+  const [packResult] = parseNpmPackJson(output);
+  if (!packResult || !packResult.filename) {
+    throw new StepFailure('npm pack produced no tarball');
+  }
+  // One tarball per destination directory. Its name on disk is not always the
+  // name npm reports (a scoped package is reported with its scope on some npm
+  // versions), so take the file that is there.
+  const written = fs.readdirSync(destinationDir).filter((entry) => entry.endsWith('.tgz'));
+  if (written.length !== 1) {
+    throw new StepFailure(
+      `npm pack reported ${packResult.filename} but ${written.length} tarballs are in its destination`,
+    );
+  }
+  if (!packResult.integrity) {
+    throw new StepFailure(`npm pack reported no integrity for ${packResult.filename}`);
+  }
+  return {
+    path: path.join(destinationDir, written[0]),
+    filename: packResult.filename,
+    integrity: packResult.integrity,
+    files: (packResult.files ?? []).map((file) => file.path).sort(),
+  };
+}
+
+/**
+ * Reads what npm actually installed (the lockfile npm keeps inside
+ * node_modules) and sorts every package of this tree by where it came from.
+ * A package of the tree counts as "from this run" only when its integrity is
+ * the integrity of the tarball this run packed.
+ */
+function auditInstalledTreePackages({ consumerDir, byName, tarballs }) {
+  const lockPath = path.join(consumerDir, 'node_modules', '.package-lock.json');
+  if (!fs.existsSync(lockPath)) {
+    throw new StepFailure(
+      'npm wrote no node_modules/.package-lock.json, so the source of the installed packages cannot be checked',
+    );
+  }
+  const installed = JSON.parse(fs.readFileSync(lockPath, 'utf8')).packages ?? {};
+  const fromThisRun = [];
+  const fromElsewhere = [];
+  const scopedOutsideTheTree = [];
+  const marker = 'node_modules/';
+  for (const [location, entry] of Object.entries(installed)) {
+    if (!location) continue;
+    const name = entry.name ?? location.slice(location.lastIndexOf(marker) + marker.length);
+    if (!byName.has(name)) {
+      if (name.startsWith('@a5c-ai/')) {
+        scopedOutsideTheTree.push({ package: name, version: entry.version ?? '', location });
+      }
+      continue;
+    }
+    const packed = tarballs.get(name);
+    if (packed && !entry.link && entry.integrity === packed.integrity) {
+      fromThisRun.push({ package: name, location, tarball: packed.filename });
+    } else {
+      fromElsewhere.push({
+        package: name,
+        version: entry.version ?? '',
+        location,
+        source: entry.link ? `a link to ${entry.resolved ?? 'an unknown place'}` : entry.resolved ?? 'an unknown source',
+      });
+    }
+  }
+  return { fromThisRun, fromElsewhere, scopedOutsideTheTree };
+}
+
+function verifyPackage({ pkg, options, tempRoot, installScriptAllowlist, nonHoistedPackages, tree }) {
   const packageDir = path.resolve(repoRoot, pkg.dir);
   const manifest = pkg.manifest;
   const report = {
@@ -290,26 +405,16 @@ function verifyPackage({ pkg, options, tempRoot, installScriptAllowlist, nonHois
   });
 
   // --- 2. pack the exact tarball ----------------------------------------
-  const packDir = path.join(workDir, 'pack');
+  // The tarball outlives this package's work directory: the packages that
+  // depend on it are installed against it later in the same run.
   let tarballPath = null;
   step('pack', () => {
-    fs.mkdirSync(packDir, { recursive: true });
-    const output = exec(
-      'npm',
-      ['pack', '--json', '--ignore-scripts', '--pack-destination', packDir],
-      { cwd: packageDir },
-    );
-    const [packResult] = parseNpmPackJson(output);
-    if (!packResult || !packResult.filename) {
-      throw new StepFailure('npm pack produced no tarball');
-    }
-    tarballPath = path.join(packDir, packResult.filename);
-    if (!fs.existsSync(tarballPath)) {
-      throw new StepFailure(`npm pack reported ${packResult.filename} but the tarball is missing`);
-    }
-    report.tarball.filename = packResult.filename;
-    report.tarball.files = (packResult.files ?? []).map((file) => file.path).sort();
-    return { filename: packResult.filename, fileCount: report.tarball.files.length };
+    const packed = packTarball(packageDir, path.join(tree.tarballDir, safeReportName(manifest.name)));
+    tree.tarballs.set(manifest.name, packed);
+    tarballPath = packed.path;
+    report.tarball.filename = packed.filename;
+    report.tarball.files = packed.files;
+    return { filename: packed.filename, fileCount: report.tarball.files.length };
   });
 
   // --- 3. every declared surface target exists in the tarball ------------
@@ -368,9 +473,35 @@ function verifyPackage({ pkg, options, tempRoot, installScriptAllowlist, nonHois
   const consumerDir = path.join(workDir, 'consumer');
   step('install', () => {
     fs.mkdirSync(consumerDir, { recursive: true });
+    // Siblings: every package of this tree the package depends on, directly or
+    // through another. Each is installed from the tarball of this run through
+    // an npm override, which holds at every depth and in every install layout.
+    // An override changes where a declared dependency comes from; it adds no
+    // dependency, so an undeclared one is still missing in the consumer.
+    const siblings = siblingClosure(manifest.name, tree.byName);
+    const withoutTarball = siblings.filter((name) => !tree.tarballs.has(name));
+    if (withoutTarball.length > 0) {
+      throw new StepFailure(
+        `no tarball from this run for ${withoutTarball.join(', ')}, which ${manifest.name} depends on ` +
+          '(its build or pack failed, or the dependency order is broken); ' +
+          'the package is not installed against a copy from the registry instead',
+      );
+    }
+    const overrides = Object.fromEntries(
+      siblings.map((name) => [name, tarballSpec(tree.tarballs.get(name).path)]),
+    );
     fs.writeFileSync(
       path.join(consumerDir, 'package.json'),
-      JSON.stringify({ name: 'fix011-clean-consumer', private: true }, null, 2),
+      JSON.stringify(
+        {
+          name: 'fix011-clean-consumer',
+          private: true,
+          dependencies: { [manifest.name]: tarballSpec(tarballPath) },
+          ...(siblings.length > 0 ? { overrides } : {}),
+        },
+        null,
+        2,
+      ),
       'utf8',
     );
     const installArgs = [
@@ -389,9 +520,35 @@ function verifyPackage({ pkg, options, tempRoot, installScriptAllowlist, nonHois
     const installStrategy =
       options.installStrategy ?? (nonHoistedPackages.has(manifest.name) ? 'nested' : 'hoisted');
     installArgs.push(`--install-strategy=${installStrategy}`);
-    installArgs.push(tarballPath);
     exec('npm', installArgs, { cwd: consumerDir });
-    return { ignoreScripts: !installScriptAllowlist.includes(manifest.name), installStrategy };
+
+    // Prove it: read what npm put in place. A package of this tree that did
+    // not come from this run's tarball fails the step and is named.
+    const audit = auditInstalledTreePackages({
+      consumerDir,
+      byName: tree.byName,
+      tarballs: tree.tarballs,
+    });
+    if (audit.fromElsewhere.length > 0) {
+      throw new StepFailure(
+        'packages of this tree were not installed from the tarballs of this run: ' +
+          audit.fromElsewhere
+            .map((entry) => `${entry.package}@${entry.version} at ${entry.location} from ${entry.source}`)
+            .join('; ') +
+          '. What was installed is not what this release would publish.',
+      );
+    }
+    for (const entry of audit.scopedOutsideTheTree) {
+      log(
+        `[verify] ${manifest.name}: ${entry.package}@${entry.version} is not part of this tree and came from the registry`,
+      );
+    }
+    return {
+      ignoreScripts: !installScriptAllowlist.includes(manifest.name),
+      installStrategy,
+      siblingsFromThisRun: audit.fromThisRun.filter((entry) => entry.package !== manifest.name),
+      scopedPackagesOutsideTheTree: audit.scopedOutsideTheTree,
+    };
   });
 
   // --- 6. import the root and every exported runtime subpath -------------
@@ -585,34 +742,52 @@ function main() {
     selected = inventory;
   }
 
-  // Build dependency-ordered list for inventory members so each package's
-  // internal dependencies are built before it is packed.
-  const inventorySelected = selected.filter((pkg) => pkg.fromInventory);
-  const orderedInventory = topoSortInventory(inventory, inventorySelected.map((pkg) => pkg.name));
-  const selectedNames = new Set(inventorySelected.map((pkg) => pkg.name));
-  if (!options.skipBuild) {
-    for (const pkg of orderedInventory) {
-      if (selectedNames.has(pkg.name)) continue; // built inside verifyPackage
-      if (!pkg.manifest.scripts || !pkg.manifest.scripts.build) continue;
-      log(`[deps] building internal dependency ${pkg.name}`);
-      exec('npm', ['run', 'build', `--workspace=${pkg.name}`], { cwd: repoRoot });
+  // The tree of this run: the publishable inventory plus the directories named
+  // by --package-dir. One dependency order over all of it, so every package is
+  // built and packed before the packages that depend on it.
+  const tree = [...inventory];
+  for (const pkg of selected.filter((candidate) => !candidate.fromInventory)) {
+    if (tree.some((known) => known.name === pkg.name)) {
+      throw new Error(`--package-dir ${pkg.dir} has the name of another package of this run: ${pkg.name}`);
     }
+    tree.push(pkg);
   }
-  const orderedSelected = [
-    ...orderedInventory.filter((pkg) => selectedNames.has(pkg.name)),
-    ...selected.filter((pkg) => !pkg.fromInventory),
-  ];
+  const byName = new Map(tree.map((pkg) => [pkg.name, pkg]));
+  const selectedNames = new Set(selected.map((pkg) => pkg.name));
+  const ordered = topoSortInventory(tree, [...selectedNames]);
 
   const reportDir = path.resolve(repoRoot, options.reportDir);
   fs.mkdirSync(reportDir, { recursive: true });
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fix011-release-verifier-'));
+  const treeState = { byName, tarballs: new Map(), tarballDir: path.join(tempRoot, 'tarballs') };
 
   const nonHoistedPackages = new Set(nonHoistedVerificationPackages(repoRoot));
 
   const results = [];
-  for (const pkg of orderedSelected) {
+  for (const pkg of ordered) {
+    if (!selectedNames.has(pkg.name)) {
+      // A package this run does not verify, but a verified one depends on it:
+      // build it and pack it, so the dependent is installed against this tree.
+      if (!options.skipBuild && pkg.manifest.scripts && pkg.manifest.scripts.build) {
+        log(`[deps] building internal dependency ${pkg.name}`);
+        exec('npm', ['run', 'build', `--workspace=${pkg.name}`], { cwd: repoRoot });
+      }
+      log(`[deps] packing internal dependency ${pkg.name}`);
+      treeState.tarballs.set(
+        pkg.name,
+        packTarball(path.resolve(repoRoot, pkg.dir), path.join(treeState.tarballDir, safeReportName(pkg.name))),
+      );
+      continue;
+    }
     log(`[verify] ${pkg.name} (${pkg.dir})`);
-    const report = verifyPackage({ pkg, options, tempRoot, installScriptAllowlist, nonHoistedPackages });
+    const report = verifyPackage({
+      pkg,
+      options,
+      tempRoot,
+      installScriptAllowlist,
+      nonHoistedPackages,
+      tree: treeState,
+    });
     fs.writeFileSync(
       path.join(reportDir, `${safeReportName(pkg.name)}.json`),
       `${JSON.stringify(report, null, 2)}\n`,

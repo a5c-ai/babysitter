@@ -1,0 +1,15 @@
+{
+  "name": "fix011-sibling-consumer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sibling-test stand-in: needs a file that only the provider of the tree has.",
+  "license": "MIT",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "dependencies": {
+    "fix011-sibling-provider": "1.0.0"
+  }
+}
