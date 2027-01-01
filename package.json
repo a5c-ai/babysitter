@@ -56,7 +56,7 @@
     "inventory:packages": "node ./scripts/lib/publishable-packages.cjs",
     "release:matrix": "node ./scripts/release-matrix.cjs",
     "verify:release-artifacts": "node ./scripts/verify-release-artifacts.mjs",
-    "test:release-tooling": "node --test scripts/__tests__/*.test.mjs",
+    "test:release-tooling": "node --test --test-concurrency=1 scripts/__tests__/*.test.mjs",
     "test:babysitter-metapackage": "npm test --workspace=@a5c-ai/babysitter",
     "validate:processes": "node ./scripts/validate-process.mjs",
     "verify:library-metadata": "node packages/atlas/scripts/verify-library-metadata.mjs",
