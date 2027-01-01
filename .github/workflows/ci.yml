@@ -344,6 +344,15 @@ jobs:
           # Workaround: npm ci on Windows-generated lockfile may miss linux optional deps
           npm install --no-save @rollup/rollup-linux-x64-gnu @rolldown/binding-linux-x64-gnu @tailwindcss/oxide-linux-x64-gnu lightningcss-linux-x64-gnu @next/swc-linux-x64-gnu @unrs/resolver-binding-linux-x64-gnu 2>/dev/null || true
 
+      # The gateway build compiles ../core and ../codecs through project
+      # references, and both import types from @a5c-ai/atlas/catalog, which
+      # exists only after Atlas is built (as publish.yml does before its
+      # adapters builds).
+      - name: Build Atlas (types for adapters core and codecs)
+        run: |
+          set -euo pipefail
+          npm run build --workspace=@a5c-ai/atlas
+
       - name: Build adapters gateway
         run: |
           set -euo pipefail
