@@ -370,6 +370,14 @@ jobs:
     needs:
       - release_identity
       - publish_non_plugin_packages
+    # The called workflow's live jobs ask for `actions: read`. A called
+    # workflow may never ask for more than its caller grants, and this
+    # workflow does not grant it at the top, so
+    # without this block GitHub refuses to start the whole run
+    # (startup_failure on every push to main since 2026-08-17).
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/live-stack-published.yml
     with:
       release_version: ${{ needs.release_identity.outputs.release_version }}
