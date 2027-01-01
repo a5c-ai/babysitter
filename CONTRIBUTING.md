@@ -12,6 +12,7 @@ Thank you for your interest in contributing! This document explains how to contr
 - [SDK CLI Commands](#sdk-cli-commands)
 - [Development Workflow](#development-workflow)
 - [Code Style](#code-style)
+- [Branches and Releases](#branches-and-releases)
 - [Submitting a Pull Request](#submitting-a-pull-request)
 
 ---
@@ -201,9 +202,58 @@ npm run lint --workspace=@a5c-ai/babysitter-sdk -- --fix
 
 ---
 
+## Branches and Releases
+
+| Branch | What it is | npm tag |
+|--------|------------|---------|
+| `main` | What is released. Every push publishes a stable version. | `latest` |
+| `staging` | What the next release will be. Every push publishes a preview. | `staging` |
+
+### Where to send your pull request
+
+Send it to **`main`** when it is a repair or a small contribution:
+
+- a bug fix that changes no public command, option, file format or package list;
+- documentation, a typo, a broken link;
+- one new or corrected process, skill or agent in `library/`;
+- a test.
+
+Send it to **`staging`** in every other case: a new feature, a change to a command,
+an option, a hook or a file format, a new package, a new or changed dependency,
+anything in `.github/workflows/` or in the release scripts, and any change you would
+not want every user to receive the same day. If you are unsure, choose `staging`.
+A maintainer may ask you to change the target; that is one click and costs you nothing.
+
+A pull request to `main` is released as soon as it is merged. So it must be complete,
+tested, and safe on its own.
+
+### Releases
+
+A release is a merge of `staging` into `main` by a maintainer, as a merge commit
+(never squashed, so that both branches keep the same history). Before it, the version
+in the root `package.json` is raised, the release notes are written, and the checks on
+`staging` are green. How the packages are then published is described in
+[docs/release-pipeline.md](./docs/release-pipeline.md).
+
+### Keeping staging up to date
+
+`main` is merged back into `staging` (a merge, never a rebase: `staging` is public)
+
+- directly after every release;
+- every Monday;
+- at once when a repair on `main` touches a file that an open `staging` pull request also touches.
+
+The maintainer who merged to `main` last does it, and checks three things:
+`git diff main staging` shows only work that is meant for the next release; the build
+and the tests of the packages touched are green; the publish workflow file is the same
+on both branches. `main` must never be more than seven days or twenty commits ahead of
+`staging`.
+
+---
+
 ## Submitting a Pull Request
 
-1. **Fork** the repository and create a branch from `main`.
+1. **Fork** the repository and create a branch from the branch your change belongs to: `main` for a repair or a small contribution, `staging` for everything else (see [Branches and Releases](#branches-and-releases)).
 2. **Make your changes** following the code style guidelines above.
 3. **Add or update tests** to cover your changes.
 4. **Run the tests** to make sure nothing is broken:
@@ -212,7 +262,7 @@ npm run lint --workspace=@a5c-ai/babysitter-sdk -- --fix
    npm run lint --workspace=@a5c-ai/babysitter-sdk
    ```
 5. **Commit** with a clear message describing what changed and why.
-6. **Open a pull request** against `main` with a description of your changes.
+6. **Open a pull request** against that same branch with a description of your changes.
 
 ### Pull Request Guidelines
 

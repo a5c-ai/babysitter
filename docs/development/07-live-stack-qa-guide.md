@@ -8,7 +8,7 @@ These tests catch integration regressions that unit tests and mocked pipelines c
 
 ## Push Defaults
 
-Every push to `staging` or `main` automatically runs the following matrix:
+A push to `staging`, `main` or `develop` runs the following matrix only when it changes `.github/workflows/live-stack.yml` itself (the workflow's `paths` filter); any other push does not start it. Start it by hand with `workflow_dispatch` for everything else.
 
 | Agent | Model | Modes | Install | Process Mode |
 |-------|-------|-------|---------|--------------|
