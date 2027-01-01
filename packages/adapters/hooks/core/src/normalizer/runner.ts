@@ -91,6 +91,10 @@ const CLAUDE_COMPAT_ENV_ALLOWLIST = new Set([
   'CLAUDE_PROJECT_DIR',
 ]);
 
+// stdin write errors that only mean the handler exited without reading the event.
+// Windows reports EOF instead of EPIPE.
+const STDIN_CLOSED_ERROR_CODES = new Set(['EPIPE', 'ECONNRESET', 'EOF', 'ERR_STREAM_DESTROYED']);
+
 const asyncHandlerRecords = new Map<string, AsyncHandlerRecord>();
 
 export function getAsyncHandlerRecords(): AsyncHandlerRecord[] {
@@ -253,6 +257,15 @@ function runShellHandler(
     );
     // Feed event as stdin
     if (child.stdin) {
+      child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+        if (STDIN_CLOSED_ERROR_CODES.has(error.code ?? '')) {
+          return;
+        }
+        reject(new HandlerError(
+          `Failed to write event to shell handler: ${error.message}`,
+          { source: command, handler: 'shell', code: 'STDIN_ERROR', cause: error },
+        ));
+      });
       child.stdin.write(JSON.stringify(event));
       child.stdin.end();
     }

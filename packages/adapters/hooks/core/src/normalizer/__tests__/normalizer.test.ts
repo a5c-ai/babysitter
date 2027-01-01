@@ -320,6 +320,15 @@ describe('runHandler', () => {
     expect(result.reason).toBe('claude');
   });
 
+  it('should not crash when the handler exits without reading a large event', async () => {
+    // Larger than a pipe buffer, but small enough for the HOOKS_PROXY_EVENT env var on Linux
+    const event = { ...makeEvent(), payload: { output: 'x'.repeat(100_000) } };
+
+    const result = await runHandler(event, { source: 'exit 0', handler: 'shell', priority: 1 });
+
+    expect(result.decision).toBe('noop');
+  });
+
   it('should throw HandlerError for failing shell command', async () => {
     const event = makeEvent();
 
