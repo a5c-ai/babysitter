@@ -9,6 +9,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { parseReleaseTag, readReleasePlan, reconcileReleaseVersion } = require('./lib/release-version.cjs');
 const { candidateDistTagFor } = require('./lib/release-promotion.cjs');
+const { assertStandInNpmInTest } = require('./lib/stand-in-npm-guard.cjs');
 
 const workspace = getArg('--workspace');
 const skipBuild = hasFlag('--skip-build') || process.env.PUBLISH_PACKAGE_FROM_TAG_SKIP_BUILD === '1';
@@ -215,6 +216,7 @@ function resolveRelease() {
 }
 
 function run(command, args, options = {}) {
+  assertStandInNpmInTest(command, { cwd: ROOT });
   const result = spawnSync(command, args, {
     cwd: ROOT,
     stdio: options.stdio || 'inherit',

@@ -291,6 +291,7 @@ function assertPromotionAllowed({ releaseVersion, distTag, evidence }) {
 }
 
 function runNpm(args, { npmBin = 'npm', cwd = process.cwd() } = {}) {
+  require('./stand-in-npm-guard.cjs').assertStandInNpmInTest(npmBin, { cwd });
   return spawnSync(npmBin, args, {
     cwd,
     encoding: 'utf8',

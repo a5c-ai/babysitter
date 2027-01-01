@@ -22,6 +22,7 @@
  * npm registry.
  */
 import { test } from 'node:test';
+import { addWindowsStandIn, standInEnv } from './lib/stand-in-npm.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -275,6 +276,7 @@ function createFixtureRepo(t, { published = [], tags = {} } = {}) {
     ].join('\n'),
   );
   fs.chmodSync(npmShim, 0o755);
+  addWindowsStandIn(npmShim);
 
   return { root, binDir, statePath, logPath: path.join(root, 'npm-invocations.log') };
 }
@@ -285,8 +287,7 @@ function runCli(fixture, args) {
     cwd: fixture.root,
     encoding: 'utf8',
     env: {
-      ...process.env,
-      PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+      ...standInEnv(fixture.binDir),
       NPM_FAKE_LOG: fixture.logPath,
       NPM_FAKE_STATE: fixture.statePath,
     },

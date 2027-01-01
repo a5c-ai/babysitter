@@ -225,6 +225,7 @@ const COMMANDS = {
       const npmBin = typeof options.npm === 'string' ? options.npm : 'npm';
       const args = ['ls', '--depth=0', '--json'];
       if (options.global) args.push('--global');
+      require('./lib/stand-in-npm-guard.cjs').assertStandInNpmInTest(npmBin, { cwd: repoRoot });
       const result = spawnSync(npmBin, args, {
         cwd: repoRoot,
         encoding: 'utf8',

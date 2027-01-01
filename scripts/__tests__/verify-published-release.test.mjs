@@ -15,6 +15,7 @@
  * mutates the npm registry.
  */
 import { test } from 'node:test';
+import { addWindowsStandIn, standInEnv } from './lib/stand-in-npm.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -158,6 +159,7 @@ function createFixture(t, { registryPackages }) {
   const npmShim = path.join(binDir, 'npm');
   fs.writeFileSync(npmShim, FAKE_NPM);
   fs.chmodSync(npmShim, 0o755);
+  addWindowsStandIn(npmShim);
 
   const tagsPath = path.join(root, 'npm-dist-tags.json');
   writeJson(tagsPath, {
@@ -170,8 +172,7 @@ function createFixture(t, { registryPackages }) {
 
 function fixtureEnv(fixture) {
   return {
-    ...process.env,
-    PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+    ...standInEnv(fixture.binDir),
     NPM_FAKE_LOG: fixture.logPath,
     NPM_FAKE_REGISTRY: fixture.registry,
     NPM_FAKE_TAGS: fixture.tagsPath,
@@ -572,7 +573,7 @@ test('FIX-010: the verifier refuses a mutable dist-tag as the version under test
     {
       cwd: fixture.root,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`, NPM_FAKE_REGISTRY: fixture.registry },
+      env: { ...standInEnv(fixture.binDir), NPM_FAKE_REGISTRY: fixture.registry },
     },
   );
 
