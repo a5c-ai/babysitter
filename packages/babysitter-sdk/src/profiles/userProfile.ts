@@ -101,7 +101,8 @@ export function writeUserProfile(profile: UserProfile, profileDir?: string): voi
  *
  * Merge strategy:
  * - **Scalars** (strings, numbers, booleans): overwritten by the update value
- * - **Objects**: spread-merged (shallow merge per nested object)
+ * - **Objects**: spread-merged (shallow merge per nested object); `preferences`
+ *   is merged key by key at every depth
  * - **Arrays with identifiable items** (having `id`, `name`, `domain`, or `platform` fields):
  *   deduplicated by that key, with update items taking precedence
  * - **Arrays of primitives**: deduplicated by value
@@ -144,16 +145,12 @@ export function mergeUserProfile(
     merged.goals = mergeArrayByKey(existing.goals, updates.goals, "id");
   }
 
-  // Merge preferences (shallow spread)
-  if (updates.preferences !== undefined) {
-    merged.preferences = { ...existing.preferences, ...updates.preferences };
-    // Deep merge workingHours if both exist
-    if (existing.preferences.workingHours && updates.preferences.workingHours) {
-      merged.preferences.workingHours = {
-        ...existing.preferences.workingHours,
-        ...updates.preferences.workingHours,
-      };
-    }
+  // Merge preferences: plain objects key by key at every depth, so that an
+  // update naming one nested key keeps its neighbours; scalars and arrays
+  // are replaced by the update value. An update whose `preferences` is not
+  // an object (null, for example) changes nothing, as before.
+  if (isPlainObject(updates.preferences)) {
+    merged.preferences = mergePlainObjects(existing.preferences, updates.preferences);
   }
 
   // Merge tool preferences (shallow spread)
@@ -351,6 +348,28 @@ function mergeArrayByKey<T, K extends keyof T>(
     }
   }
   return Array.from(map.values());
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Merges `updates` into `existing` key by key. Where both sides hold a plain
+ * object the merge goes one level deeper; every other value of `updates`
+ * (scalar, array, null) replaces the existing one. Returns a new object; the
+ * inputs are not changed.
+ */
+function mergePlainObjects<T extends object>(existing: T, updates: Partial<T>): T {
+  const result: Record<string, unknown> = { ...(existing as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(updates as Record<string, unknown>)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    const current = result[key];
+    result[key] = isPlainObject(current) && isPlainObject(value) ? mergePlainObjects(current, value) : value;
+  }
+  return result as T;
 }
 
 /**

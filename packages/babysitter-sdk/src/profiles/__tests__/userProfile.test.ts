@@ -289,6 +289,77 @@ describe("mergeUserProfile", () => {
     expect(merged.preferences.autonomyLevel).toBe("autonomous");
   });
 
+  it("keeps the neighbouring settings inside a nested preferences object", () => {
+    const existing = buildProfile();
+    (existing.preferences as unknown as Record<string, unknown>).orchestrationPolicy = {
+      tokenOptimizer: { required: true, limits: { perRun: 5, perDay: 50 } },
+      order: ["tokenOptimizer"],
+    };
+    const update = {
+      preferences: {
+        orchestrationPolicy: {
+          modelSelection: { required: true },
+          tokenOptimizer: { limits: { perRun: 9 } },
+          order: ["modelSelection"],
+        },
+      },
+    } as unknown as Partial<UserProfile>;
+
+    const merged = mergeUserProfile(existing, update);
+
+    const policy = (merged.preferences as unknown as Record<string, unknown>).orchestrationPolicy;
+    expect(policy).toEqual({
+      // a neighbouring key that the update does not name stays, at every depth
+      tokenOptimizer: { required: true, limits: { perRun: 9, perDay: 50 } },
+      modelSelection: { required: true },
+      // a list is replaced as a whole, as before
+      order: ["modelSelection"],
+    });
+    expect(merged.preferences.verbosity).toBe("normal");
+    // the inputs are not changed
+    expect((existing.preferences as unknown as Record<string, any>).orchestrationPolicy.tokenOptimizer.limits.perRun).toBe(5);
+    expect((existing.preferences as unknown as Record<string, any>).orchestrationPolicy.modelSelection).toBeUndefined();
+  });
+
+  it("replaces a nested preferences value when either side is not a plain object", () => {
+    const existing = buildProfile();
+    (existing.preferences as unknown as Record<string, unknown>).orchestrationPolicy = { tokenOptimizer: { required: true } };
+    const merged = mergeUserProfile(existing, {
+      preferences: { orchestrationPolicy: { tokenOptimizer: null } },
+    } as unknown as Partial<UserProfile>);
+    expect((merged.preferences as unknown as Record<string, unknown>).orchestrationPolicy).toEqual({ tokenOptimizer: null });
+  });
+
+  it("leaves preferences as they are when the update names them as null", () => {
+    const existing = buildProfile();
+    const merged = mergeUserProfile(existing, { preferences: null } as unknown as Partial<UserProfile>);
+    expect(merged.preferences).toEqual(existing.preferences);
+  });
+
+  it("does not take __proto__, constructor or prototype from an update, at any depth", () => {
+    const existing = buildProfile();
+    (existing.preferences as unknown as Record<string, unknown>).orchestrationPolicy = { tokenOptimizer: { required: true } };
+    // JSON.parse makes "__proto__" an own key, as a profile file read from disk would.
+    const updates = JSON.parse(
+      '{"preferences":{"__proto__":{"injected":true},"constructor":"x","prototype":"y",' +
+        '"orchestrationPolicy":{"__proto__":{"injected":true},"tokenOptimizer":{"__proto__":{"injected":true}}}}}',
+    ) as Partial<UserProfile>;
+
+    const merged = mergeUserProfile(existing, updates);
+
+    const preferences = merged.preferences as unknown as Record<string, unknown>;
+    const policy = preferences.orchestrationPolicy as Record<string, unknown>;
+    const optimizer = policy.tokenOptimizer as Record<string, unknown>;
+    for (const part of [preferences, policy, optimizer]) {
+      expect(Object.getPrototypeOf(part)).toBe(Object.prototype);
+      expect(part.injected).toBeUndefined();
+    }
+    expect(Object.prototype.hasOwnProperty.call(preferences, "constructor")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(preferences, "prototype")).toBe(false);
+    expect(optimizer).toEqual({ required: true });
+    expect(({} as Record<string, unknown>).injected).toBeUndefined();
+  });
+
   it("deep merges expertiseLevels", () => {
     const existing = buildProfile({
       expertiseLevels: {
