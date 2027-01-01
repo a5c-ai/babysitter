@@ -1,5 +1,7 @@
 # Kradle
 
+> **Kradle is deprecated.** The packages `@a5c-ai/kradle` and `@a5c-ai/kradle-installer` are still published, but we no longer develop them. Please do not start anything new on them.
+
 Kradle is a Kubernetes-native Git forge runtime. Repositories, pull requests, CI, webhooks, policy, and UI flows execute through Kubernetes-style resources, Argo CD GitOps reconciliation, and a Gitea-backed Git hosting backend with explicit storage boundaries.
 
 This repository is the executable MVP runtime and handoff package for the specs in `docs/`. It includes a stateful Node.js runtime, HTTP API server, production-shaped Kubernetes package surface, deterministic e2e/package validation, a minikube setup script, a production-built controller container, and safe GitHub publishing lanes for package, chart, image, and generated artifacts.

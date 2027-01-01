@@ -85,7 +85,7 @@ Pick by what you are trying to do:
   That is [atlas](./atlas.md) and its `atlas` CLI.
 
 - **"I want a self-hosted, Kubernetes-native Git forge with built-in agent dispatch."**
-  Look at [kradle](./kradle.md) — but note it is an **MVP**.
+  Kradle was our answer to this. It is **deprecated**; see the notice on [its page](./kradle.md). Please do not start anything new on it.
 
 - **"I want a durable, signed, versioned memory substrate for agents."**
   Read [kip-sdk](./kip-sdk.md) — it is **built and runnable** (SDK + `kip` CLI + `kip-mcp` server + graph-QA), but note it is **`private`/unpublished** (`0.0.1`): consume it via the monorepo workspace or the built `dist/`, not `npm install`.
@@ -100,7 +100,7 @@ Be honest about what is shipping versus what is forward-looking:
 |-----------|--------|--------------------------|
 | babysitter-sdk / babysitter / atlas / genty / observer-dashboard | **GA** (v6.0.0) | Versioned, runtime, generally available. |
 | adapters family | **GA** | Versioned and consumed by the runtime. A couple of subdirs are thin (see [adapter types](../reference/adapter-types.md) for the honest per-package notes). |
-| kradle | **MVP** | Described by its own README as an "executable MVP runtime and handoff package." Early; expect rough edges. |
+| kradle | **Deprecated** (MVP) | No longer developed. Described by its own README as an "executable MVP runtime and handoff package." Early; expect rough edges. |
 | kip-sdk | **Implemented / pre-release** | Real `package.json` + `src/` + tests: `open()`/`KipRepo` SDK, a `kip` CLI, a `kip-mcp` server, graph-QA (`kip ask`), and a 40-invariant conformance suite. Runnable today, but `private: true`/`0.0.1` — **unpublished** (workspace/`dist/`, not `npm install`) and not yet wired into the rest of the stack. |
 
 ---

@@ -435,7 +435,7 @@ packages/
     core/ transport/ ...  #   comm-adapter, transport-adapter, etc.
   atlas/                  # @a5c-ai/atlas — knowledge graph + catalog
   sdk/                    # @a5c-ai/babysitter-sdk — core SDK
-  kradle/                 # @a5c-ai/kradle — Kubernetes-native forge
+  kradle/                 # @a5c-ai/kradle — Kubernetes-native forge (deprecated)
     core/ sdk/ cli/ web/
   kip-sdk/                # @a5c-ai/kip-sdk — signed git-substrate memory SDK (private/unpublished)
 plugins/                  # Installable plugin packages

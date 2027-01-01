@@ -1,5 +1,7 @@
 # @a5c-ai/cloud
 
+> **Kradle is deprecated.** The packages `@a5c-ai/kradle` and `@a5c-ai/kradle-installer` are still published, but we no longer develop them. Please do not start anything new on them.
+
 Deployment SDK and CLI for installing Babysitter repo services into Kubernetes.
 
 This package implements the spec in [SPEC.md](./SPEC.md) with:
