@@ -110,6 +110,25 @@ jobs:
           echo "${RELEASE_TAG} was not created by the branch release workflow; publishing from the tag."
           echo "should_publish=true" >> "$GITHUB_OUTPUT"
 
+  # npm trusted publishing (docs/release-pipeline.md): no npm key is stored any
+  # more, and on npmjs.com every package trusts ONE workflow file, publish.yml.
+  # npm compares the file name of the workflow that was started, so a run of
+  # this workflow cannot log in to npm. Until a second trusted setting for
+  # publish-packages-from-tag.yml exists on every package, this lane stops
+  # here, before the two-hour matrix, with an error that says so. It must never
+  # look like a release that published.
+  npm_login_gate:
+    name: This workflow cannot publish to npm
+    needs: release_identity
+    if: needs.release_identity.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Stop and say why
+        run: |
+          echo "::error::publish-packages-from-tag.yml cannot publish: npm trusts only publish.yml of this repository (trusted publishing, no stored key). Nothing was published and no tag was moved. Release through a push to staging or main, or add a trusted setting for this workflow file on every package first (docs/release-pipeline.md)."
+          exit 1
+
   # FIX-011: recovery publication runs the SAME strict packed-artifact gate as
   # the branch release. Recovery is the lane that produced the 2026-08-13
   # incident, so it must not be the lane that can push an unverified tarball to
@@ -117,7 +136,9 @@ jobs:
   # tolerance for known defects, and `publish_non_plugin_packages` needs it.
   verify_release_artifacts:
     name: Verify Release Artifacts
-    needs: release_identity
+    needs:
+      - release_identity
+      - npm_login_gate
     if: needs.release_identity.outputs.should_publish == 'true'
     permissions:
       contents: read
@@ -131,6 +152,7 @@ jobs:
     name: Publish Packages From Tag
     needs:
       - release_identity
+      - npm_login_gate
       - verify_release_artifacts
     if: needs.release_identity.outputs.should_publish == 'true'
     runs-on: ubuntu-latest-l
@@ -326,7 +348,6 @@ jobs:
       # package, so none can be silently omitted (FIX-005, FIX-016).
       - name: Publish packages from tag (dependency-ordered waves)
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PUBLISH_PACKAGE_FROM_TAG_SKIP_BUILD: '1'
         run: |
           set -euo pipefail
@@ -417,8 +438,6 @@ jobs:
           path: artifacts/published-consumer
 
       - name: Move every public package's channel tag to the validated version
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/release-promotion.cjs promote \
@@ -429,8 +448,6 @@ jobs:
       # Every public package, never a sample: the release is only complete when
       # the channel tag of each one resolves to exactly this release version.
       - name: Assert every public package resolves the release version
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/release-version.cjs assert-channel-tags \

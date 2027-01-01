@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const { parseReleaseTag, readReleasePlan, reconcileReleaseVersion } = require('./lib/release-version.cjs');
 const { candidateDistTagFor } = require('./lib/release-promotion.cjs');
 const { assertStandInNpmInTest } = require('./lib/stand-in-npm-guard.cjs');
+const { resolveNpmAuthMode, isLoginFailure } = require('./lib/npm-auth-mode.cjs');
 
 const workspace = getArg('--workspace');
 const skipBuild = hasFlag('--skip-build') || process.env.PUBLISH_PACKAGE_FROM_TAG_SKIP_BUILD === '1';
@@ -72,18 +73,29 @@ if (target.manifest.version !== release.releaseVersion) {
   );
 }
 
-if (isPublished(packageSpec)) {
-  if (!process.env.NODE_AUTH_TOKEN) {
-    console.log(`${packageSpec} already exists; NODE_AUTH_TOKEN is not configured, so dist-tag ${tag} was not changed.`);
-    process.exit(0);
-  }
-  console.log(`${packageSpec} already exists; ensuring candidate dist-tag ${tag}.`);
-  run('npm', ['dist-tag', 'add', packageSpec, tag], { allowFailure: true });
-  process.exit(0);
+// A run that cannot log in to npm is an error, never a skip. This helper used
+// to end green with "skipping npm publish" when NODE_AUTH_TOKEN was empty, so a
+// release run could succeed having published nothing. Decided before anything
+// else is asked of the registry (scripts/lib/npm-auth-mode.cjs).
+let authMode;
+try {
+  authMode = resolveNpmAuthMode(process.env);
+} catch (error) {
+  fail(`Refusing to go on with ${packageSpec}: ${error.message}`);
+}
+console.log(`npm login for ${packageSpec}: ${authMode === 'trusted' ? 'trusted publishing (no stored key)' : 'stored token'}.`);
+if (authMode === 'trusted') {
+  // No fallback: actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN,
+  // and npm would send a publish with it when the signed token cannot be had.
+  // The registry answers that with "404 not found", which hides the cause.
+  // Emptied (not removed: the .npmrc names the variable), npm stops with a
+  // login error instead, and the one retry below can see it.
+  process.env.NODE_AUTH_TOKEN = '';
 }
 
-if (!process.env.NODE_AUTH_TOKEN) {
-  console.log('NODE_AUTH_TOKEN is not configured; skipping npm publish.');
+if (isPublished(packageSpec)) {
+  console.log(`${packageSpec} already exists; ensuring candidate dist-tag ${tag}.`);
+  run('npm', ['dist-tag', 'add', packageSpec, tag], { allowFailure: true });
   process.exit(0);
 }
 
@@ -112,7 +124,15 @@ if (!skipBuild) {
   buildWorkspace(target.manifest.name);
 }
 verifyWorkspaceRelease(target.manifest.name);
-const publishResult = run('npm', ['publish', '--workspace', target.manifest.name, '--access', 'public', '--tag', tag, '--ignore-scripts'], { allowFailure: true, stdio: 'pipe' });
+const publishArgs = ['publish', '--workspace', target.manifest.name, '--access', 'public', '--tag', tag, '--ignore-scripts'];
+let publishResult = run('npm', publishArgs, { allowFailure: true, stdio: 'pipe' });
+// With trusted publishing npm asks GitHub for a fresh short-lived token on
+// every call, and that request can fail by itself. One more try, for a refused
+// login only; every other failure is reported as it is.
+if (publishResult.status !== 0 && authMode === 'trusted' && isLoginFailure((publishResult.stderr || '').toString())) {
+  console.log(`npm did not accept the login for ${packageSpec}; trying once more.`);
+  publishResult = run('npm', publishArgs, { allowFailure: true, stdio: 'pipe' });
+}
 if (publishResult.status !== 0) {
   const stderr = (publishResult.stderr || '').toString();
   if (stderr.includes('You cannot publish over the previously published')) {

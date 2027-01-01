@@ -734,7 +734,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       # FIX-005: publication matrices are derived from the authoritative
       # publishable-package inventory. This is the last job with a git
@@ -827,8 +826,10 @@ jobs:
     name: Publish Foundation - atlas
     needs: prepare_staging_publish
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -848,7 +849,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -865,17 +865,33 @@ jobs:
       - name: Build atlas
         run: npm run build --workspace=@a5c-ai/atlas
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish atlas
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/atlas --skip-build
 
   publish_staging_foundation:
     name: Publish Foundation - ${{ matrix.name }}
     needs: [prepare_staging_publish, publish_staging_atlas]
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -928,7 +944,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -945,17 +960,33 @@ jobs:
       - name: Build package workspace
         run: ${{ matrix.build }}
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish package
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: ${{ matrix.publish }}
 
   publish_staging_hooks_and_core:
     name: Publish Hooks/Core Base - ${{ matrix.name }}
     needs: publish_staging_foundation
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -997,7 +1028,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1014,9 +1044,23 @@ jobs:
       - name: Build package workspace
         run: ${{ matrix.build }}
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish package
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: ${{ matrix.publish }}
 
   # FIX-005: the hooks leaf publication matrix is DERIVED from the
@@ -1032,8 +1076,10 @@ jobs:
       - prepare_staging_publish
       - publish_staging_hooks_and_core
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -1057,7 +1103,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1078,17 +1123,33 @@ jobs:
           npm run build --workspace=@a5c-ai/hooks-adapter-core
           npm run build --workspace=${{ matrix.workspace }}
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish hooks adapter
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=${{ matrix.workspace }} --skip-build
 
   publish_staging_hooks_cli:
     name: Publish Hooks Adapter CLI
     needs: publish_staging_hooks_adapters
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1108,7 +1169,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1125,17 +1185,33 @@ jobs:
       - name: Build hooks-adapter CLI dependency chain
         run: npm run build:hooks-adapter
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish hooks-adapter CLI
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/hooks-adapter-cli --skip-build
 
   publish_staging_agent_mux_leaf:
     name: Publish Agent Adapter Leaf - ${{ matrix.name }}
     needs: publish_staging_hooks_and_core
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -1210,7 +1286,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1227,17 +1302,33 @@ jobs:
       - name: Build package workspace
         run: ${{ matrix.build }}
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish package
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=${{ matrix.workspace }} --skip-build
 
   publish_staging_agent_mux_gateway:
     name: Publish Agent Adapter Gateway
     needs: publish_staging_agent_mux_leaf
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1257,7 +1348,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1280,17 +1370,33 @@ jobs:
           npm run build --workspace=@a5c-ai/adapters-codecs
           npm run build --workspace=@a5c-ai/adapters-gateway
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish adapters gateway
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/adapters-gateway --skip-build
 
   publish_staging_agent_mux_cli:
     name: Publish Agent Adapter CLI
     needs: publish_staging_agent_mux_gateway
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1310,7 +1416,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Build adapters CLI workspace
         run: |
@@ -1325,17 +1430,33 @@ jobs:
           npm run build --workspace=@a5c-ai/transport-adapter
           npm run build --workspace=@a5c-ai/adapters-cli
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish adapters CLI
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/adapters-cli --skip-build
 
   publish_staging_agent_mux_root:
     name: Publish Agent Adapter Root
     needs: publish_staging_agent_mux_cli
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1355,7 +1476,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1381,17 +1501,33 @@ jobs:
           npm run build --workspace=@a5c-ai/adapters-cli
           npm run build --workspace=@a5c-ai/adapters
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish adapters root
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/adapters --skip-build
 
   publish_staging_channels:
     name: Publish Channels Adapter
     needs: publish_staging_agent_mux_root
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1411,7 +1547,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1440,17 +1575,33 @@ jobs:
           npm run build --workspace=@a5c-ai/channels-adapter
           npm run test --workspace=@a5c-ai/channels-adapter
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish channels adapter
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/channels-adapter --skip-build
 
   publish_staging_agent_mux_tui:
     name: Publish Agent Adapter TUI
     needs: publish_staging_agent_mux_root
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1470,7 +1621,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1499,17 +1649,33 @@ jobs:
           npm run build:sdk
           npm run build:local --workspace=@a5c-ai/genty-tui
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish adapters TUI
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/genty-tui --skip-build
 
   publish_staging_sdk:
     name: Publish Babysitter SDK
     needs: publish_staging_agent_mux_root
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1529,7 +1695,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1555,17 +1720,33 @@ jobs:
       - name: Verify SDK package health
         run: npm run verify:package-health --workspace=@a5c-ai/babysitter-sdk
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish babysitter SDK
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/babysitter-sdk --skip-build
 
   publish_staging_agent_core:
     name: Publish Agent Core
     needs: publish_staging_sdk
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1585,7 +1766,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1608,17 +1788,33 @@ jobs:
           npm run build:sdk
           npm run build --workspace=@a5c-ai/genty-core
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish genty-core
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/genty-core --skip-build
 
   publish_staging_babysitter_agent:
     name: Publish genty Platform
     needs: publish_staging_agent_core
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1638,7 +1834,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1662,17 +1857,33 @@ jobs:
           npm run build --workspace=@a5c-ai/genty-core
           npm run build --workspace=@a5c-ai/genty-platform
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish agent-platform
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/genty-platform --skip-build
 
   publish_staging_genty_runtime:
     name: Publish genty Runtime
     needs: publish_staging_agent_core
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1692,7 +1903,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Install dependencies
         run: |
@@ -1709,17 +1919,33 @@ jobs:
           npm run build --workspace=@a5c-ai/genty-core
           npm run build --workspace=@a5c-ai/genty-runtime
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish genty-runtime
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/genty-runtime --skip-build
 
   publish_staging_omni:
     name: Publish genty
     needs: [publish_staging_babysitter_agent, publish_staging_genty_runtime]
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1739,7 +1965,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Install dependencies
         run: |
@@ -1758,9 +1983,23 @@ jobs:
           npm run build --workspace=@a5c-ai/genty-platform
           npm run build --workspace=@a5c-ai/genty
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish genty
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/genty --skip-build
 
   deploy_docs_site:
@@ -1820,8 +2059,10 @@ jobs:
       - publish_staging_hooks_cli
       - publish_staging_babysitter_agent
     runs-on: ubuntu-latest-l
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Download publish workspace
         uses: actions/download-artifact@v4
@@ -1841,7 +2082,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
           registry-url: https://registry.npmjs.org/
-          token: ${{ secrets.NPM_TOKEN }}
 
       - name: Restore node_modules cache
         id: nm-cache
@@ -1855,9 +2095,23 @@ jobs:
           npm ci --force
           npm install --no-save --ignore-scripts @rollup/rollup-linux-x64-gnu @rolldown/binding-linux-x64-gnu @tailwindcss/oxide-linux-x64-gnu lightningcss-linux-x64-gnu @next/swc-linux-x64-gnu @unrs/resolver-binding-linux-x64-gnu 2>/dev/null || true
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Publish babysitter metapackage candidate to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/publish-package-from-tag.mjs --workspace=@a5c-ai/babysitter --skip-build
 
   # FIX-010: every exact version now exists on npm under the candidate dist-tag,
@@ -1898,8 +2152,10 @@ jobs:
       - published_consumer_validation
     if: ${{ needs.published_consumer_validation.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: npm-publish
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -1918,11 +2174,26 @@ jobs:
           name: published-consumer-validation
           path: artifacts/published-consumer
 
+      # npm trusted publishing: the job proves to npm who it is with a token
+      # GitHub signs for this run (permission id-token: write); no npm key is
+      # stored. Publishing this way needs npm 11.5.1, moving a tag 11.21.0; Node
+      # 22 brings npm 10. Installed here, after the dependencies and the build,
+      # so that nothing else in the job runs on another npm than before.
+      # actions/setup-node v6 leaves a placeholder in NODE_AUTH_TOKEN; npm would
+      # fall back to it when the signed token cannot be had, and the registry
+      # answers a publish with a refused token with "404 not found". Emptied
+      # for the rest of the job, so that a failed login reads as a failed login.
+      - name: Use an npm that can publish without a stored key
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.21.3
+          npm --version
+          echo "NODE_AUTH_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Move every public package's channel tag to the validated version
         env:
           RELEASE_VERSION: ${{ needs.prepare_staging_publish.outputs.release_version }}
           RELEASE_DIST_TAG: ${{ needs.prepare_staging_publish.outputs.dist_tag }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/release-promotion.cjs promote \
@@ -1969,7 +2240,6 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.prepare_staging_publish.outputs.release_version }}
           RELEASE_DIST_TAG: ${{ needs.prepare_staging_publish.outputs.dist_tag }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           node scripts/release-version.cjs assert-channel-tags \

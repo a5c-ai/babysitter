@@ -23,6 +23,8 @@ pipeline; nothing downstream re-derives it.
 | Tagging | `.github/workflows/release-tags.yml` **accepts** the version as an input and validates it against the resolver. The tag is `babysitter/<branch>/v<releaseVersion>` — the name contains the exact published version and nothing else — annotated with `babysitter-release-*` provenance. |
 | External sync | `sync-external-plugins.yml` / `sync-atlas-plugins.yml` take `release_version` as a required input. |
 
+> Since npm trusted publishing (see "Secrets & Permissions" below) this workflow **cannot publish**: npm trusts `publish.yml` only, and the job `npm_login_gate` stops a recovery run with an error. What follows describes the lane as it works once a trusted setting for its file name exists.
+
 `.github/workflows/publish-packages-from-tag.yml` is a **manual/recovery path only**. It derives
 the exact version from the tag, refuses to run for a tag the publish workflow already published
 from (no second dist-tag mutation), synchronizes every manifest to that version on every channel,
@@ -101,7 +103,7 @@ A public package **owns** every module it imports at runtime. `scripts/lib/depen
 
 - `.github/workflows/publish.yml` is the **only** branch publication workflow. It runs on pushes to `main`, `staging`, and `develop`, is guarded by the `publish-<branch>` concurrency group, and owns validation, build, candidate publication, published-consumer validation, and channel promotion for every package in the inventory.
 - `.github/workflows/release-tags.yml` creates the immutable release tag from the version `publish.yml` hands it. It never derives a version of its own.
-- `.github/workflows/publish-packages-from-tag.yml` is a manual/recovery path only (see the FIX-001 section above).
+- `.github/workflows/publish-packages-from-tag.yml` is a manual/recovery path only (see the FIX-001 section above), and stopped by its `npm_login_gate` job until npm trusts its file name.
 - `.github/workflows/live-stack-published.yml` is the published-consumer validation lane, called with the exact release version before any channel moves.
 - Branch → channel mapping is fixed in `scripts/lib/release-version.cjs`: `main` → `latest`, `staging` → `staging`, `develop` → `develop`. Any other branch is a hard error; inventing a dist-tag for an unknown branch is how stale artifacts reach production channels.
 - `@a5c-ai/babysitter-observer-dashboard` is part of this central workflow. The former standalone `.github/workflows/observer-dashboard-publish.yml` path is retired, so observer-dashboard has no separate `main` release workflow.
@@ -121,7 +123,9 @@ A public package **owns** every module it imports at runtime. `scripts/lib/depen
 ## Secrets & Permissions
 - The workflow-level permissions block sets `contents: write`, `pages: write`, and `id-token: write`; read-only jobs such as `lint` reduce their scope to `contents: read`.
 - `GITHUB_TOKEN` **must** retain `contents: write` so `release-tags.yml` can create the annotated release tag. The pipeline does **not** push a version-bump commit — manifest synchronization happens in the temporary publication workspace and is never committed back to the branch — so no PAT is needed for that. If branch protection blocks the Actions bot from creating tags, create a scoped PAT, store it as `RELEASE_BOT_TOKEN`, and replace usages in the workflow.
-- `NPM_TOKEN` authenticates `npm publish` **and** the `npm dist-tag` calls in `release-promotion.cjs`; it must correspond to an account with publish rights to every package in the inventory, and should be rotated every 90 days.
+- npm is reached by **trusted publishing**; no npm key is stored. Every job that publishes or moves a channel tag carries `id-token: write`, runs in the GitHub environment `npm-publish`, and installs npm 11.21 or later before it talks to the registry (publishing this way needs npm 11.5.1, moving a tag 11.21.0). On npmjs.com each package in the inventory has one trusted setting: this repository, the workflow file `publish.yml`, the environment `npm-publish`, and the permissions to publish and to move tags. npm compares the file name of the workflow that was started and does not check the branch; the environment admits `main` and `staging` only. A new package must be published once by hand before it can be set up.
+- `publish-packages-from-tag.yml` (recovery from a tag) cannot log in to npm under this setting. Its job `npm_login_gate` stops the run with an error before anything is built. To use that lane again, add a second trusted setting for its file name on every package and remove the gate.
+- `scripts/publish-package-from-tag.mjs` stops with an error when a job offers no way to log in (neither `id-token: write` nor `NODE_AUTH_TOKEN`), and when it offers both. It no longer ends successfully because it could not log in (`scripts/lib/npm-auth-mode.cjs`). For a version that is on the registry already it still ends successfully after trying to set the candidate tag, as before.
 
 ## Guardrails
 - All GitHub Actions are pinned to immutable SHAs.

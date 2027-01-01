@@ -47,8 +47,9 @@ successful.
       **refreshed** — npm state is time-sensitive.
 - [ ] A release version is chosen that is unused across **all 43** public
       packages (6.0.4 or later; verify against the refreshed snapshot).
-- [ ] `NPM_TOKEN` for the publishing account is available to the workflows, and
-      the release owner has approved the registry mutations in this document.
+- [ ] Every package in the inventory trusts this repository's `publish.yml`
+      on npmjs.com (trusted publishing; see `docs/release-pipeline.md`), and the
+      release owner has approved the registry mutations in this document.
 
 Refresh the snapshot and prove the candidate version is unused (read-only):
 
@@ -174,6 +175,8 @@ for `staging`, `develop` for `develop`.
 **Preferred path — let the workflow do it.** Pushing the release branch runs
 `.github/workflows/publish.yml`, which performs 3.1–3.6 in order. The manual
 equivalent below exists for recovery only.
+
+> **Not available at present.** npm trusts the workflow file `publish.yml` only (trusted publishing, no stored key; `docs/release-pipeline.md`). `publish-packages-from-tag.yml` stops with an error in its first job, and `scripts/publish-package-from-tag.mjs` stops when it has no way to log in. Recover through a push to `staging` or `main`. The text below is kept for the day a trusted setting for the tag workflow exists.
 
 **Recovery path — from an immutable release tag.** Create and push the tag, then
 `.github/workflows/publish-packages-from-tag.yml` derives the exact version from
