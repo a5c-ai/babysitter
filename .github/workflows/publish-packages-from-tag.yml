@@ -372,9 +372,9 @@ jobs:
       - publish_non_plugin_packages
     # The called workflow's live jobs ask for `actions: read`. A called
     # workflow may never ask for more than its caller grants, and this
-    # workflow does not grant it at the top, so
-    # without this block GitHub refuses to start the whole run
-    # (startup_failure on every push to main since 2026-08-17).
+    # workflow does not grant it at the top, so without this block GitHub
+    # would refuse to start the whole run, as it did for publish.yml on
+    # main (startup_failure on every push from 2026-08-17 on).
     permissions:
       contents: read
       actions: read
