@@ -427,7 +427,7 @@ export const buildTask = defineTask('build', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 
@@ -730,7 +730,7 @@ export const qualityScoringTask = defineTask('quality-scorer', (args, taskCtx) =
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 ```
@@ -1072,7 +1072,7 @@ export const lintTask = defineTask('lint', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 

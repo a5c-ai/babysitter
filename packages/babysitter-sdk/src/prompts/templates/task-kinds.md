@@ -100,7 +100,7 @@ defineTask('my-task', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/inputs.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 ```

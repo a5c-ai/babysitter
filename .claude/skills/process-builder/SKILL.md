@@ -241,7 +241,7 @@ const someTask = defineTask({
       },
       io: {
         inputJsonPath: `tasks/${effectId}/input.json`,
-        outputJsonPath: `tasks/${effectId}/result.json`
+        outputJsonPath: `tasks/${effectId}/output.json`
       },
       labels: ['category', 'subcategory']
     };

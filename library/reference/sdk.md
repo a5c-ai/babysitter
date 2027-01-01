@@ -512,7 +512,7 @@ export const buildTask = defineTask<
     },
     io: {
       inputJsonPath: `tasks/${effectId}/input.json`,
-      outputJsonPath: `tasks/${effectId}/result.json`,
+      outputJsonPath: `tasks/${effectId}/output.json`,
     },
   } satisfies TaskDef;
 });
@@ -548,7 +548,7 @@ export const codeReviewAgentTask = defineTask<
     },
     io: {
       inputJsonPath: `tasks/${effectId}/input.json`,
-      outputJsonPath: `tasks/${effectId}/result.json`,
+      outputJsonPath: `tasks/${effectId}/output.json`,
     },
     labels: ["agent", "code-review"],
   };
@@ -954,7 +954,7 @@ const helloTask = defineTask<
     },
     io: {
       inputJsonPath: `tasks/${effectId}/input.json`,
-      outputJsonPath: `tasks/${effectId}/result.json`,
+      outputJsonPath: `tasks/${effectId}/output.json`,
     },
   };
 });
@@ -1528,7 +1528,7 @@ export const build = task<
     },
     io: {
       inputJsonPath: `tasks/${effectId}/input.json`,
-      outputJsonPath: `tasks/${effectId}/result.json`,
+      outputJsonPath: `tasks/${effectId}/output.json`,
     },
   };
 });

@@ -1124,7 +1124,7 @@ const buildTask = defineTask('build', (args, ctx) => ({
   node: { entry: './scripts/build.js' },
   io: {
     inputJsonPath: `tasks/${ctx.effectId}/input.json`,
-    outputJsonPath: `tasks/${ctx.effectId}/result.json`
+    outputJsonPath: `tasks/${ctx.effectId}/output.json`
   }
 }));
 ```

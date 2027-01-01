@@ -273,6 +273,43 @@ describe("CLI main entry", () => {
     );
   });
 
+  it("warns, and still posts, when --value is the SDK's own result file of the effect (issue #2131)", async () => {
+    const runDir = await fs.mkdtemp(path.join(os.tmpdir(), "cli-post-own-result-"));
+    try {
+      await fs.mkdir(path.join(runDir, "tasks", "ef-own"), { recursive: true });
+      await fs.writeFile(path.join(runDir, "tasks", "ef-own", "result.json"), JSON.stringify({ answer: 42 }), "utf8");
+      await fs.writeFile(path.join(runDir, "tasks", "ef-own", "output.json"), JSON.stringify({ answer: 43 }), "utf8");
+      buildEffectIndexMock.mockResolvedValue(mockEffectIndex([nodeEffectRecord("ef-own")]));
+      const cli = createBabysitterCli();
+
+      const ownExit = await cli.run(["task:post", runDir, "ef-own", "--status", "ok", "--value", "tasks/ef-own/result.json"]);
+      expect(ownExit).toBe(0);
+      expect(commitEffectResultMock).toHaveBeenCalledWith(
+        expect.objectContaining({ effectId: "ef-own", result: expect.objectContaining({ status: "ok", value: { answer: 42 } }) }),
+      );
+      const warnings = () => errorSpy.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("[task:post] warning"));
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain("tasks/ef-own/result.json");
+      expect(warnings()[0]).toContain("tasks/ef-own/output.json");
+
+      // The same file named by its absolute path.
+      errorSpy.mockClear();
+      const absoluteExit = await cli.run([
+        "task:post", runDir, "ef-own", "--status", "ok",
+        "--value", path.join(runDir, "tasks", "ef-own", "result.json"),
+      ]);
+      expect(absoluteExit).toBe(0);
+      expect(warnings()).toHaveLength(1);
+
+      errorSpy.mockClear();
+      const otherExit = await cli.run(["task:post", runDir, "ef-own", "--status", "ok", "--value", "tasks/ef-own/output.json"]);
+      expect(otherExit).toBe(0);
+      expect(warnings()).toHaveLength(0);
+    } finally {
+      await fs.rm(runDir, { recursive: true, force: true });
+    }
+  });
+
   it("supports task:post --dry-run JSON output", async () => {
     buildEffectIndexMock.mockResolvedValue(mockEffectIndex([nodeEffectRecord("ef-123")]));
 

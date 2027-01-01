@@ -964,7 +964,7 @@ export const agentQualityScoringTask = defineTask('quality-scorer', (args, taskC
 
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 ```

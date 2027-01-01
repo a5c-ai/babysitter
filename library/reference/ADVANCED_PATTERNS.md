@@ -496,7 +496,7 @@ defineTask('security-scan', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 ```

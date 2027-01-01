@@ -88,7 +88,7 @@ const buildTask = defineTask('build', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 
@@ -101,7 +101,7 @@ const testTask = defineTask('test', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 ```
@@ -219,7 +219,7 @@ export const myTask = defineTask('my-task', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   }
 }));
 ```
@@ -360,7 +360,7 @@ export const buildTask = defineTask('build', (args, taskCtx) => ({
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   },
   labels: ['build', 'production']
 }));
@@ -374,7 +374,7 @@ export const lintTask = defineTask('lint', (args, taskCtx) => ({
   title: 'Run linter',
   description: 'Check code style and common issues',
   shell: {
-    command: `npx eslint ${args.files.join(' ')} --format json --output-file tasks/${taskCtx.effectId}/result.json`
+    command: `npx eslint ${args.files.join(' ')} --format json --output-file tasks/${taskCtx.effectId}/output.json`
   },
   labels: ['quality', 'lint']
 }));
@@ -417,7 +417,7 @@ export const codeReviewAgentTask = defineTask('code-review', (args, taskCtx) => 
   },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`
   },
   labels: ['agent', 'code-review']
 }));
@@ -546,7 +546,7 @@ defineTask('my-task', (args, taskCtx) => ({
   node: { entry: 'scripts/task.js' },
   io: {
     inputJsonPath: `tasks/${taskCtx.effectId}/input.json`,   // Add this
-    outputJsonPath: `tasks/${taskCtx.effectId}/result.json`  // Add this
+    outputJsonPath: `tasks/${taskCtx.effectId}/output.json`  // Add this
   }
 }));
 ```

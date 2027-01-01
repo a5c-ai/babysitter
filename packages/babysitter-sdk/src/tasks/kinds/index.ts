@@ -247,7 +247,7 @@ export function sleepTask<TArgs extends SleepTaskBuilderArgs = SleepTaskBuilderA
 }
 
 function buildDefaultNodeIo(ctx: TaskBuildContext): TaskIOHints {
-  return { inputJsonPath: ctx.toTaskRelativePath("inputs.json"), outputJsonPath: ctx.toTaskRelativePath("result.json"), stdoutPath: ctx.toTaskRelativePath("stdout.log"), stderrPath: ctx.toTaskRelativePath("stderr.log") };
+  return { inputJsonPath: ctx.toTaskRelativePath("inputs.json"), outputJsonPath: ctx.toTaskRelativePath("output.json"), stdoutPath: ctx.toTaskRelativePath("stdout.log"), stderrPath: ctx.toTaskRelativePath("stderr.log") };
 }
 
 function applyIoOverrides(base: TaskIOHints, override?: TaskIOHints): TaskIOHints {

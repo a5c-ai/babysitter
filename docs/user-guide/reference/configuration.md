@@ -498,7 +498,7 @@ export const buildTask = defineTask('build', (args, ctx) => ({
   },
   io: {
     inputJsonPath: `tasks/${ctx.effectId}/input.json`,
-    outputJsonPath: `tasks/${ctx.effectId}/result.json`
+    outputJsonPath: `tasks/${ctx.effectId}/output.json`
   }
 }));
 ```

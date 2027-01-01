@@ -62,6 +62,15 @@ function resolveMaybeRunRelative(runDir: string, candidate?: string) {
   return collapseDoubledA5cRuns(path.join(runDir, candidate));
 }
 
+/** True when `candidate` names `tasks/<effectId>/result.json` of this run, the file the SDK writes itself. */
+function isOwnResultFile(runDir: string, effectId: string, candidate?: string): boolean {
+  const resolved = resolveMaybeRunRelative(runDir, candidate);
+  if (!resolved || resolved === "-") return false;
+  const own = path.resolve(runDir, "tasks", effectId, "result.json");
+  const given = path.resolve(resolved);
+  return process.platform === "win32" ? own.toLowerCase() === given.toLowerCase() : own === given;
+}
+
 async function readJsonFile(runDir: string, filename?: string): Promise<unknown> {
   if (!filename) return undefined;
   if (filename === "-") {
@@ -187,6 +196,14 @@ export async function handleTaskPost(parsed: ParsedArgs): Promise<number> {
         ? readInlineJson(parsed.valueInline)
         : await readJsonFile(runDir, parsed.valuePath)
       : undefined;
+  if (parsed.taskStatus === "ok" && isOwnResultFile(runDir, parsed.effectId, parsed.valuePath)) {
+    // Older examples named this file as the task's output file. The value has
+    // been read already, so it is kept; the file itself is replaced below.
+    console.error(
+      `[task:post] warning: --value points at tasks/${parsed.effectId}/result.json, the file in which the SDK keeps its own record of the result. ` +
+        `The value was read and is kept, but the file is replaced now. Write task output to another file, for example tasks/${parsed.effectId}/output.json.`,
+    );
+  }
   const normalizedShellFailure = parsed.taskStatus === "error" && record.kind === "shell";
   const committedStatus = normalizedShellFailure ? "ok" : parsed.taskStatus;
 

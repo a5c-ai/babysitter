@@ -36,7 +36,7 @@ describe("task kind helpers", () => {
       expect(def.labels).toEqual(["ctx-node", ...nodeKindFixtures.helperLabels]);
       expect(def.io).toEqual({
         inputJsonPath: `tasks/${ctx.effectId}/inputs.json`,
-        outputJsonPath: `tasks/${ctx.effectId}/result.json`,
+        outputJsonPath: `tasks/${ctx.effectId}/output.json`,
         stdoutPath: `tasks/${ctx.effectId}/stdout.log`,
         stderrPath: `tasks/${ctx.effectId}/stderr.log`,
       });
@@ -62,7 +62,7 @@ describe("task kind helpers", () => {
       expect(def.node?.timeoutMs).toBe(120000);
       expect(def.io).toEqual({
         inputJsonPath: `tasks/${ctx.effectId}/inputs.json`,
-        outputJsonPath: `tasks/${ctx.effectId}/result.json`,
+        outputJsonPath: `tasks/${ctx.effectId}/output.json`,
         stdoutPath: `tasks/${ctx.effectId}/custom-stdout.log`,
         stderrPath: `tasks/${ctx.effectId}/stderr.log`,
       });
