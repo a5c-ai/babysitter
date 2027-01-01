@@ -38,6 +38,7 @@ export async function commitEffectResult(options: CommitEffectResultOptions): Pr
     }
 
     ensureInvocationKeyMatches(options, record);
+    options = shellOutputIntoValue(options, record);
     await validateTaskResultOutputSchema(options, record);
     await enforceSignedBreakpointGate(options, record);
 
@@ -439,6 +440,40 @@ function logCommitFailure(options: CommitEffectResultOptions, reason: string, ex
     invocationKey: options.invocationKey,
     ...extra,
   });
+}
+
+/** Largest stdout or stderr, in bytes, that is copied into the value a process receives for a shell effect. */
+export const SHELL_OUTPUT_IN_VALUE_MAX_BYTES = 1024 * 1024;
+
+/**
+ * A shell effect resolved as ok hands the process `stdout` and `stderr` in its
+ * value, as a failed one already does. The posted output is copied into the
+ * value when the value is an object and does not define the field itself. An
+ * output above the limit is not copied and not cut: the value then says so in
+ * `outputOmitted`, and the whole output stays in the stored output file.
+ */
+function shellOutputIntoValue(options: CommitEffectResultOptions, record: EffectRecord): CommitEffectResultOptions {
+  if (record.kind !== "shell" || options.result.status !== "ok") return options;
+  const value: unknown = options.result.value;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return options;
+  const current = value as Record<string, unknown>;
+  const added: Record<string, string> = {};
+  const omitted: Record<string, string> = {};
+  for (const stream of ["stdout", "stderr"] as const) {
+    const text = options.result[stream];
+    if (typeof text !== "string" || current[stream] !== undefined) continue;
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes > SHELL_OUTPUT_IN_VALUE_MAX_BYTES) {
+      const file = options.result[`${stream}Ref`] ?? `tasks/${options.effectId}/${stream}.log`;
+      omitted[stream] = `${bytes} bytes, above the limit of ${SHELL_OUTPUT_IN_VALUE_MAX_BYTES} bytes for a value; the whole output is in ${file}`;
+    } else {
+      added[stream] = text;
+    }
+  }
+  const hasOmitted = Object.keys(omitted).length > 0;
+  if (Object.keys(added).length === 0 && !hasOmitted) return options;
+  const note = hasOmitted && current.outputOmitted === undefined ? { outputOmitted: omitted } : {};
+  return { ...options, result: { ...options.result, value: { ...current, ...added, ...note } } };
 }
 
 function buildResultPayload(options: CommitEffectResultOptions) {

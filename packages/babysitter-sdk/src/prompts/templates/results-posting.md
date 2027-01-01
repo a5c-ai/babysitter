@@ -37,8 +37,11 @@ The `task:post` command will:
 - `--value <file>` - Result value (for status=ok)
 - `--value-inline <json>` - Inline result value JSON (for status=ok, cannot be combined with `--value`)
 - `--error <file>` - Error payload (for status=error)
-- `--stdout-file <file>` - Capture stdout
-- `--stderr-file <file>` - Capture stderr
+- `--stdout-file <file>` - Capture stdout. For a `shell` task the process
+  receives it as `stdout` in the result, unless the value already has a
+  `stdout` field or the output is larger than 1 MiB (the result then has
+  `outputOmitted`, and the whole output stays in the stored file)
+- `--stderr-file <file>` - Capture stderr; the same holds for `stderr`
 - `--started-at <iso8601>` - Task start time
 - `--finished-at <iso8601>` - Task end time
 - `--metadata <file>` - Additional metadata JSON
