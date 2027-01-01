@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import * as path from "node:path";
 import { resolveExistingRunDir, resolveRunsDir } from "../../../config";
 import type { SessionAssociateResult } from "../../../session";
 import {
@@ -86,8 +88,12 @@ export async function handleSessionAssociate(args: SessionAssociateArgs): Promis
     }
   }
 
+  // Without a run_dir the stop hook resolves the run from run_id, so drop it rather than keep the old one.
+  const newRunDir = resolveExistingRunDir(runId ?? "", { override: args.runsDir });
+  const runDir = runId && existsSync(path.join(newRunDir, "run.json")) ? newRunDir : undefined;
+
   try {
-    await writeSessionFile(filePath, { ...existing.state, runId: runId ?? "" }, existing.prompt);
+    await writeSessionFile(filePath, { ...existing.state, runId: runId ?? "", runDir }, existing.prompt);
   } catch (error) {
     const err = error instanceof SessionError ? error : new Error(String(error));
     return emitSessionCommandError(

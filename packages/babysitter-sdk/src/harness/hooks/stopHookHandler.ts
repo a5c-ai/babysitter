@@ -30,6 +30,7 @@ import {
 import { resolveHookRunState, type HookRunStateSummary } from "./runState";
 import {
   parseAssistantStopState,
+  resolveBoundRunDir,
   resolveStopHookRunState,
   type StopHookRunStateDetails,
 } from "./stopHookContinuation";
@@ -369,6 +370,7 @@ export async function handleStopHookCommon(
     process.stdout.write("{}\n");
     return makeExit(log, 0, "session_inactive", { sessionId: activeSessionId, filePath, state, prompt, resolvedPluginRoot, runsDir });
   }
+  const boundRunDir = resolveBoundRunDir(state, log);
   // Check max iterations
   if (state.maxIterations > 0 && state.iteration >= state.maxIterations) {
     if (verbose) {
@@ -376,7 +378,7 @@ export async function handleStopHookCommon(
     }
     const runId = state.runId ?? "";
     if (runId) {
-      const eventDir = state.runDir?.trim() || path.join(runsDir, runId);
+      const eventDir = boundRunDir || path.join(runsDir, runId);
       await appendStopHookEvent(eventDir, {
         sessionId: activeSessionId,
         iteration: state.iteration,
@@ -400,7 +402,6 @@ export async function handleStopHookCommon(
 
   // Extract promise from response
   const runId = state.runId ?? "";
-  const boundRunDir = state.runDir?.trim() || undefined;
   if (runId) log.setContext("run", runId);
 
   let hasPromise = false;

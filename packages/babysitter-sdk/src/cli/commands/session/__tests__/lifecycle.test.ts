@@ -2,6 +2,8 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getSessionFilePath, readSessionFile, writeSessionFile } from "../../../../session";
+import { appendEvent } from "../../../../storage/journal";
 import { handleSessionAssociate } from "../associate";
 import { handleSessionCheckIteration } from "../checkIteration";
 import { handleSessionInit } from "../init";
@@ -99,6 +101,39 @@ describe("session lifecycle commands", () => {
     expect(exitCode).toBe(1);
     const error = JSON.parse(String(errorSpy.mock.calls.at(-1)?.[0] ?? "{}"));
     expect(error.error).toBe("RUN_ALREADY_ASSOCIATED");
+  });
+
+  it.each([
+    { name: "points run_dir at the new run", newRunExists: true },
+    { name: "drops run_dir when the new run cannot be found", newRunExists: false },
+  ])("$name when rebinding with force", async ({ newRunExists }) => {
+    const sessionId = "session-rebind";
+    const oldRunDir = path.join(runsDir, "run-a");
+    await fs.mkdir(path.join(oldRunDir, "journal"), { recursive: true });
+    await appendEvent({ runDir: oldRunDir, eventType: "RUN_COMPLETED", event: {} });
+    const newRunDir = path.join(runsDir, "run-b");
+    if (newRunExists) {
+      await fs.mkdir(newRunDir);
+      await fs.writeFile(path.join(newRunDir, "run.json"), "{}");
+    }
+    await handleSessionInit({ sessionId, stateDir, runId: "run-a", json: true });
+    const filePath = getSessionFilePath(stateDir, sessionId);
+    const { state, prompt } = await readSessionFile(filePath);
+    await writeSessionFile(filePath, { ...state, runDir: oldRunDir }, prompt);
+
+    const exitCode = await handleSessionAssociate({
+      sessionId,
+      stateDir,
+      runId: "run-b",
+      force: true,
+      runsDir,
+      json: true,
+    });
+
+    expect(exitCode).toBe(0);
+    const rebound = await readSessionFile(filePath);
+    expect(rebound.state.runId).toBe("run-b");
+    expect(rebound.state.runDir).toBe(newRunExists ? newRunDir : undefined);
   });
 
   it("updates session state", async () => {
