@@ -56,6 +56,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const standInNpmGuard = require('./lib/stand-in-npm-guard.cjs');
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { listPublishablePackages } = require('./lib/publishable-packages.cjs');
 const { assertExactReleaseVersion, assertInstalledExactVersions } = require('./lib/release-promotion.cjs');
@@ -122,6 +123,7 @@ function parseArgs(argv) {
 }
 
 function run(command, args, { cwd, timeout }) {
+  standInNpmGuard.assertStandInNpmInTest(command, { cwd });
   const result = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',

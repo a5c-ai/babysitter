@@ -507,6 +507,7 @@ const NPM_NOT_FOUND_PATTERN = /\bE404\b|404\s+Not\s+Found/i;
  *   it would wave through a release that moves every channel backward.
  */
 function npmDistTags({ packageName, npmBin = 'npm', cwd = process.cwd() }) {
+  require('./stand-in-npm-guard.cjs').assertStandInNpmInTest(npmBin, { cwd });
   const result = spawnSync(npmBin, ['view', packageName, 'dist-tags', '--json'], {
     cwd,
     encoding: 'utf8',

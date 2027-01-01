@@ -16,6 +16,7 @@
  * promoted `latest` back to 6.0.0.
  */
 import { test } from 'node:test';
+import { addWindowsStandIn, standInEnv } from './lib/stand-in-npm.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -256,6 +257,7 @@ function createFixtureRepo(t, { rootVersion = '6.0.3', packageVersion = '6.0.0' 
     ].join('\n'),
   );
   fs.chmodSync(npmShim, 0o755);
+  addWindowsStandIn(npmShim);
 
   return { root, binDir, logPath: path.join(root, 'npm-invocations.log') };
 }
@@ -266,8 +268,7 @@ function runCli(fixture, args, { distTags = {}, viewError = '' } = {}) {
     cwd: fixture.root,
     encoding: 'utf8',
     env: {
-      ...process.env,
-      PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+      ...standInEnv(fixture.binDir),
       NPM_FAKE_LOG: fixture.logPath,
       NPM_FAKE_DIST_TAGS: JSON.stringify(distTags),
       NPM_FAKE_VIEW_ERROR: viewError,

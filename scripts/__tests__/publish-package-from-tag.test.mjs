@@ -13,6 +13,7 @@
  * with a fake `npm` on PATH. They never contact or mutate the npm registry.
  */
 import { test } from 'node:test';
+import { addWindowsStandIn, standInEnv } from './lib/stand-in-npm.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -99,6 +100,7 @@ function createFixtureRepo(t) {
     ].join('\n'),
   );
   fs.chmodSync(npmShim, 0o755);
+  addWindowsStandIn(npmShim);
 
   return {
     root,
@@ -118,13 +120,13 @@ function runHelper(
     args = [],
     viewError = '',
     appearAfter = null,
+    envOverrides = {},
   } = {},
 ) {
   fs.writeFileSync(fixture.logPath, '');
   fs.rmSync(fixture.counterPath, { force: true });
   const env = {
-    ...process.env,
-    PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+    ...standInEnv(fixture.binDir),
     NODE_AUTH_TOKEN: 'fixture-token',
     GITHUB_REF_NAME: refName,
     NPM_FAKE_LOG: fixture.logPath,
@@ -136,6 +138,7 @@ function runHelper(
     // The real backoff is 5s/10s/20s/40s; the suite exercises the schedule, not
     // the wall clock.
     PUBLISH_PACKAGE_FROM_TAG_DEPENDENCY_RETRY_BASE_MS: '1',
+    ...envOverrides,
   };
   delete env.RELEASE_VERSION;
   if (releaseVersion !== null) env.RELEASE_VERSION = releaseVersion;
@@ -420,4 +423,22 @@ test('FIX-010: publication targets the candidate dist-tag and never a release ch
     !result.invocations.some((line) => /dist-tag add \S+ (latest|staging|develop)$/.test(line)),
     'no channel dist-tag may be written by publication',
   );
+});
+
+// The stand-in above is the only npm these tests may start. On Windows
+// cmd.exe skips a file without an extension, so the stand-in needs an npm.cmd
+// next to it. The helper refuses, in a test environment, every npm that is not
+// the declared stand-in.
+test('in a test environment the helper starts no npm that is not the stand-in', (t) => {
+  const fixture = createFixtureRepo(t);
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'fix005-no-stand-in-'));
+  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+  // The npm on PATH is still the recording stand-in, but the test declares
+  // another directory: to the helper this npm is a stranger.
+  const result = runHelper(fixture, '@fixture/leaf', {
+    envOverrides: { RELEASE_TOOLING_STAND_IN_NPM_DIR: elsewhere },
+  });
+  assert.notEqual(result.status, 0, 'the helper must stop');
+  assert.match(result.stderr, /Refusing to start npm in a test environment/);
+  assert.deepEqual(result.invocations, [], `no npm may have been started; saw: ${result.invocations.join(' | ')}`);
 });
