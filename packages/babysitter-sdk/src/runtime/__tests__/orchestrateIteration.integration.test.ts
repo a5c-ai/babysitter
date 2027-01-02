@@ -554,6 +554,43 @@ describe("orchestrateIteration integration", () => {
     expect(journal.some((event) => event.type === "RUN_COMPLETED")).toBe(false);
   });
 
+  test("warns when the run outputSchema has keywords that are not checked", async () => {
+    const processDir = path.join(tmpRoot, "processes-output-schema-warning");
+    await fs.mkdir(processDir, { recursive: true });
+    const processPath = path.join(processDir, "output-schema-warning.mjs");
+    await fs.writeFile(
+      processPath,
+      `
+      export async function process() {
+        return { status: "maybe" };
+      }
+      `,
+      "utf8",
+    );
+
+    const { runDir } = await createRunDir({
+      runsRoot: tmpRoot,
+      runId: "run-output-schema-warning",
+      request: "output schema warning",
+      processPath,
+      inputs: {},
+      outputSchema: {
+        type: "object",
+        properties: { status: { type: "string", enum: ["passed", "failed"] } },
+      },
+    });
+    await appendEvent({ runDir, eventType: "RUN_CREATED", event: { runId: "run-output-schema-warning" } });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const result = await orchestrateIteration({ runDir });
+      expect(result.status).toBe("completed");
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"enum" at status'));
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test("emits replay iteration metrics with logger instrumentation", async () => {
     const processDir = path.join(tmpRoot, "processes-metrics");
     await fs.mkdir(processDir, { recursive: true });

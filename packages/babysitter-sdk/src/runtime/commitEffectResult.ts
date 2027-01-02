@@ -17,7 +17,7 @@ import { readTaskDefinition } from "../storage/tasks";
 import { rebuildStateCache } from "./replay/stateCache";
 import { checkRunWorkDirLeak } from "./workDirLeak";
 import { assertRuntimeHookAllowed, callRuntimeHook } from "./hooks/runtime";
-import { validateAgainstSchema } from "./schemaValidator";
+import { isJsonSchemaRecord, validateAgainstSchema, warnIgnoredKeywords } from "./schemaValidator";
 import { enforceSignedBreakpointAnswer } from "../breakpoints/enforce-signed-breakpoint";
 import { loadTrustedBreakpointPolicy } from "../breakpoints/trusted-breakpoint-policy";
 
@@ -339,6 +339,7 @@ async function validateTaskResultOutputSchema(options: CommitEffectResultOptions
     return;
   }
 
+  warnIgnoredKeywords(outputSchema, `outputSchema of shell task ${record.taskId}`);
   const validation = validateAgainstSchema(options.result.value, outputSchema);
   if (validation.valid) {
     return;
@@ -358,10 +359,6 @@ async function validateTaskResultOutputSchema(options: CommitEffectResultOptions
       errors: validation.errors,
     },
   });
-}
-
-function isJsonSchemaRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function ensureInvocationKeyMatches(options: CommitEffectResultOptions, record: EffectRecord) {

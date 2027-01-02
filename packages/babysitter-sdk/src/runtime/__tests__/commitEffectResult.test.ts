@@ -338,6 +338,44 @@ describe("commitEffectResult", () => {
     expect(replayed).toEqual({ verified: true, checks: [] });
   });
 
+  test("commits a shell result but warns when its outputSchema has keywords that are not checked", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const effect = await requestShellSchemaEffect({
+      type: "object",
+      required: ["status"],
+      properties: { status: { type: "string", enum: ["passed", "failed"] } },
+    });
+
+    await commitEffectResult({
+      runDir: effect.runDir,
+      effectId: effect.effectId,
+      result: { status: "ok", value: { status: "maybe" } },
+    });
+
+    const index = await buildEffectIndex({ runDir: effect.runDir });
+    expect(index.getByEffectId(effect.effectId)?.status).toBe("resolved_ok");
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("commit-shell-schema-task"));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"enum" at status'));
+  });
+
+  test("does not warn when every keyword of a shell outputSchema is checked", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const effect = await requestShellSchemaEffect({
+      type: "object",
+      required: ["verified"],
+      properties: { verified: { type: "boolean", description: "True when every check passed" } },
+    });
+
+    await commitEffectResult({
+      runDir: effect.runDir,
+      effectId: effect.effectId,
+      result: { status: "ok", value: { verified: true } },
+    });
+
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   test("preserves shell compatibility when outputSchema is absent or false", async () => {
     const withoutSchema = await requestShellSchemaEffect();
     await expect(

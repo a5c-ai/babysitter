@@ -10,7 +10,7 @@ import { createReplayEngine, type ReplayEngine } from "./replay/createReplayEngi
 import { rebuildStateCache } from "./replay/stateCache";
 import { flushProcessCleanup, withProcessContext } from "./processContext";
 import { RunFailedError, RunHaltedError } from "./exceptions";
-import { validateAgainstSchema } from "./schemaValidator";
+import { validateAgainstSchema, warnIgnoredKeywords } from "./schemaValidator";
 import type {
   IterationResult,
   OrchestrateOptions,
@@ -127,6 +127,7 @@ export async function orchestrateIteration(options: OrchestrateOptions): Promise
       const runMeta = engine.metadata as Record<string, unknown> | undefined;
       const outputSchema = runMeta?.outputSchema as Record<string, unknown> | undefined;
       if (outputSchema) {
+        warnIgnoredKeywords(outputSchema, `outputSchema of run ${engine.runId}`);
         const validation = validateAgainstSchema(output, outputSchema);
         if (!validation.valid) console.warn(`[babysitter] Output schema validation warning: ${validation.errors.join("; ")}`);
       }

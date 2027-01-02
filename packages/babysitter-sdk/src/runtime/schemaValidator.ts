@@ -1,7 +1,9 @@
 /**
  * Lightweight JSON Schema validator for process input/output schemas.
  * Supports a subset of JSON Schema draft-07: type checks (string, number,
- * boolean, array, object), required fields, and nested object properties.
+ * integer, boolean, array, object), required fields, nested object properties,
+ * and array items. It ignores every other keyword; `warnIgnoredKeywords` names
+ * those that would constrain a value.
  * No external dependencies.
  */
 
@@ -72,6 +74,75 @@ export function validateAgainstSchema(
   }
 
   return { valid: errors.length === 0, errors };
+}
+
+/** Keywords that describe a schema and constrain no value, so nothing is lost when they are ignored. */
+const ANNOTATION_KEYWORDS = new Set([
+  "$schema",
+  "$id",
+  "$comment",
+  "$defs",
+  "definitions",
+  "title",
+  "description",
+  "default",
+  "examples",
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+]);
+
+/** Warn when `schema` has keywords that are ignored, so that a value that passes is not taken as fully checked. */
+export function warnIgnoredKeywords(schema: Record<string, unknown>, schemaName: string): void {
+  const ignored = findIgnoredKeywords(schema);
+  if (ignored.length === 0) return;
+  console.warn(
+    `[babysitter] ${schemaName} has keywords that are not checked: ${ignored.join(", ")}. ` +
+      'Checked: type; required and properties next to type "object"; items (one schema) next to type "array".',
+  );
+}
+
+/**
+ * List the constraints in `schema` that `validateAgainstSchema` ignores, each
+ * with its place in the data: `"enum" at status`, `"maximum" at checks[].score`.
+ */
+export function findIgnoredKeywords(schema: Record<string, unknown>, _path = ""): string[] {
+  const ignored = Object.keys(schema)
+    .filter((keyword) => !ANNOTATION_KEYWORDS.has(keyword) && !isCheckedKeyword(keyword, schema))
+    .map((keyword) => `"${keyword}" at ${_path || "root"}`);
+
+  if (schema.type === "object") {
+    const properties = (schema.properties as Record<string, unknown>) ?? {};
+    for (const [key, propSchema] of Object.entries(properties)) {
+      if (isJsonSchemaRecord(propSchema)) {
+        ignored.push(...findIgnoredKeywords(propSchema, _path ? `${_path}.${key}` : key));
+      }
+    }
+  }
+  if (schema.type === "array" && isJsonSchemaRecord(schema.items)) {
+    ignored.push(...findIgnoredKeywords(schema.items, `${_path}[]`));
+  }
+
+  return ignored;
+}
+
+/** Whether `validateAgainstSchema` acts on `keyword`, given the rest of `schema`. */
+function isCheckedKeyword(keyword: string, schema: Record<string, unknown>): boolean {
+  switch (keyword) {
+    case "type":
+      return true;
+    case "required":
+    case "properties":
+      return schema.type === "object";
+    case "items":
+      return schema.type === "array" && isJsonSchemaRecord(schema.items);
+    default:
+      return false;
+  }
+}
+
+export function isJsonSchemaRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function checkType(
