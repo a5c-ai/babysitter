@@ -731,12 +731,18 @@ Every discovery and cost-reduction process starts with a bootstrap phase:
 
 ### 4. Tiered actions + per-action breakpoints (cost-reduction processes)
 
-Every cost-reduction recommendation is gated by its own breakpoint with the same 4 options:
+Every cost-reduction recommendation is gated by its own breakpoint with 4 options (3 for a recommendation with `backupNeeded: false`). A change is carried out only by an approved answer whose text is exactly one of the two "Apply" options:
 
-- **Apply with backup** — runs the per-rec `backupCommand` first, then `suggestedAction`, then `verifyCommand`.
-- **Apply WITHOUT backup** — skips the backup (only valid when `reversibility !== 'destructive-permanent'`).
+- **Apply with backup** — runs the per-rec `backupCommand` first. Only after a backup that was made does it run `suggestedAction`, then `verifyCommand`. If no backup was made (the backup failed, or a backup destination is missing), the rec is not applied and is recorded as skipped with the reason. Not offered for a rec with `backupNeeded: false`.
+- **Apply WITHOUT backup** — runs `suggestedAction` without a backup, then `verifyCommand`. The process does not check reversibility: for a `destructive-permanent` rec nothing can be restored.
 - **Skip** — records the rec in the `skipped` list with reason.
-- **Skip all in this tier** — adds the tier to a skip-set; subsequent recs in that tier short-circuit.
+- **Skip all in this tier** (Azure: **Skip ALL tier <n> actions**) — adds the tier to a skip-set; subsequent recs in that tier short-circuit.
+
+Any other answer ends the run at that breakpoint: a rejection, an approval in free text, an approval without one of the options, or no answer. Nothing further is asked or applied. The process returns `success: false`, `reportFile: null`, a `reason`, and the lists `carriedOut` (what was applied before the end, each by id and action), `notCarriedOut` and `skipped` (each with its reason).
+
+**A non-interactive run applies nothing.** With `--non-interactive` the SDK answers every breakpoint itself, and that answer is none of the options: the run does the read-only phases, ends at the first action breakpoint and lists the recommendations it did not carry out.
+
+Each question has an id of its own. The questions before a change are asked every time.
 
 Risk tiers (universal across clouds):
 
@@ -750,7 +756,7 @@ Risk tiers (universal across clouds):
 
 ### 5. Backup-before-destroy
 
-Every Tier 4+ recommendation must include a real `backupCommand` (a CLI invocation that captures the data). When the resource type has no meaningful backup (e.g. an empty AppGW where there is no data), the rec sets `backupNeeded: false` so the breakpoint UI hides the "with backup" option.
+Every Tier 4+ recommendation must include a real `backupCommand` (a CLI invocation that captures the data). When the resource type has no meaningful backup (e.g. an empty AppGW where there is no data), the rec sets `backupNeeded: false`. The question of such a rec does not offer "Apply with backup"; if that answer comes all the same, the rec is passed by with the reason `no-backup-possible` and is applied only by "Apply WITHOUT backup".
 
 When a backup destination is required (Azure storage container, AWS S3 bucket, GCS bucket) and not provided in inputs, the backup task **refuses with `missing-backup-destination`** rather than silently dropping data.
 

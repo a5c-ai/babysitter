@@ -382,6 +382,12 @@ const finalReportTask = defineTask('azure-cost-final-report', (args, taskCtx) =>
 // Process
 // ---------------------------------------------------------------------------
 
+// Each question has an id of its own.
+const ask = (ctx, { breakpointId, expert, tags, ...question }, more = {}) => ctx.breakpoint(question, { breakpointId, expert, tags, ...more });
+// The questions before a change are asked every time.
+const EVERY_TIME = { autoApproveAfterN: -1, presentAlwaysApprove: false };
+const NO_BACKUP = 'no-backup-possible: this proposal has no backup; choose "Apply WITHOUT backup" to apply it';
+
 export async function process(inputs, ctx) {
   const {
     subscriptionId = null, outputDir = 'azure-cost-reduction', discoveryManifest = null,
@@ -398,13 +404,13 @@ export async function process(inputs, ctx) {
   if (!bootstrap?.value?.ready) {
     const missing = bootstrap.value?.pendingInstall || ['az', 'jq'].filter(t => !bootstrap.value?.[t]?.present);
     if (installPolicy === 'never') throw new Error(`Required CLIs missing: ${missing.join(', ')}. Re-run with installPolicy=ask or auto.`);
-    const installApproval = await ctx.breakpoint({
+    const installApproval = await ask(ctx, {
       title: 'Install missing Azure CLIs',
       breakpointId: 'azure-systems-cost-reduction.install-clis',
       question: `Missing tools: ${missing.join(', ')}. Approve installation via ${preferredAzInstallMethod || 'auto-detected method'}?`,
       options: ['Approve install', 'Skip (run will fail)', 'Cancel'],
       expert: 'owner', tags: ['install-gate', 'pre-bootstrap'],
-    });
+    }, EVERY_TIME);
     if (!installApproval?.approved || installApproval?.response === 'Cancel') return emptyResult;
     if (installApproval.response === 'Approve install') {
       bootstrap = await ctx.task(cliBootstrapTask, { installPolicy: 'auto', preferredAzInstallMethod });
@@ -415,7 +421,7 @@ export async function process(inputs, ctx) {
   // ---- Bootstrap: login + account selection -------------------------------
   let auth = await ctx.task(azLoginTask, { authMethod, servicePrincipal, tenantHint });
   if (!auth?.value?.loggedIn) {
-    const methodChoice = await ctx.breakpoint({
+    const methodChoice = await ask(ctx, {
       title: 'Pick Azure authentication method',
       breakpointId: 'azure-systems-cost-reduction.auth-method',
       question: 'No active az session found. How should I authenticate?',
@@ -427,7 +433,7 @@ export async function process(inputs, ctx) {
       : methodChoice.response.includes('service') ? 'service-principal' : 'interactive';
     let chosenSp = servicePrincipal;
     if (chosenMethod === 'service-principal' && !chosenSp) {
-      const spInput = await ctx.breakpoint({
+      const spInput = await ask(ctx, {
         title: 'Provide Azure service principal credentials',
         breakpointId: 'azure-systems-cost-reduction.sp-creds',
         question: 'Paste a JSON object {appId, tenantId, password OR certificateFile}.',
@@ -443,7 +449,7 @@ export async function process(inputs, ctx) {
   // ---- Subscription confirmation ------------------------------------------
   let resolvedSub = subscriptionId;
   if (!resolvedSub) {
-    const subPick = await ctx.breakpoint({
+    const subPick = await ask(ctx, {
       title: 'Confirm subscription to optimize',
       breakpointId: 'azure-systems-cost-reduction.subscription-pick',
       question: [
@@ -460,7 +466,7 @@ export async function process(inputs, ctx) {
   }
 
   // ---- Scope confirmation -------------------------------------------------
-  const scopeApproval = await ctx.breakpoint({
+  const scopeApproval = await ask(ctx, {
     title: 'Confirm cost-reduction scope',
     breakpointId: 'azure-systems-cost-reduction.scope',
     question: [
@@ -495,15 +501,18 @@ export async function process(inputs, ctx) {
   const skippedTiers = new Set();
   const actionLog = [];
   let actionsApplied = 0, actionsSkipped = 0, estimatedSavingsUsd = 0;
-  const logSkip = (rec, status) => { actionsSkipped++; actionLog.push({ recId: rec.id, status, tier: rec.tier }); };
+  const appliedRecs = [];
+  const logSkip = (rec, status, reason) => { actionsSkipped++; actionLog.push({ recId: rec.id, status, tier: rec.tier, reason }); };
+  const skippedWithReasons = () => actionLog.filter(e => !String(e.status).startsWith('applied')).map(e => ({ id: e.recId, reason: e.reason }));
 
   for (const rec of recommendations) {
-    if (rec.tier > maxRiskTier) { logSkip(rec, 'skipped-by-tier-cap'); continue; }
-    if (skippedTiers.has(rec.tier)) { logSkip(rec, 'skipped-tier-bulk'); continue; }
+    if (rec.tier > maxRiskTier) { logSkip(rec, 'skipped-by-tier-cap', 'above-max-tier'); continue; }
+    if (skippedTiers.has(rec.tier)) { logSkip(rec, 'skipped-tier-bulk', 'tier-skipped-by-user'); continue; }
 
-    const decision = await ctx.breakpoint({
+    const noBackup = !rec.backupNeeded;
+    const decision = await ask(ctx, {
       title: `Tier ${rec.tier}: ${rec.title}`,
-      breakpointId: `azure-systems-cost-reduction.action.${rec.id}`,
+      breakpointId: `destroy.azure-systems-cost-reduction.action.${rec.id}`,
       question: [
         `Resource: ${rec.resourceName} (${rec.resourceType}) in ${rec.rg}/${rec.location}`,
         `SKU: ${rec.currentSku || '(n/a)'} -> ${rec.proposedSku || '(delete)'}`,
@@ -513,36 +522,55 @@ export async function process(inputs, ctx) {
         `Backup needed: ${rec.backupNeeded} (kind: ${rec.backupKind})`,
         `Action: ${rec.suggestedAction}`,
       ].join('\n'),
-      options: ['Apply with backup', 'Apply WITHOUT backup', 'Skip', `Skip ALL tier ${rec.tier} actions`],
+      options: [...(noBackup ? [] : ['Apply with backup']), 'Apply WITHOUT backup', 'Skip', `Skip ALL tier ${rec.tier} actions`],
       expert: 'owner',
       tags: ['cost-action', `tier-${rec.tier}`],
-    });
+    }, EVERY_TIME);
 
-    if (!decision?.approved) { logSkip(rec, 'skipped-no-approval'); continue; }
-    if (decision.response.startsWith('Skip ALL')) { skippedTiers.add(rec.tier); logSkip(rec, 'skipped-tier-bulk'); continue; }
-    if (decision.response === 'Skip') { logSkip(rec, 'skipped'); continue; }
+    const choice = typeof decision?.response === 'string' ? decision.response : '';
+    if (choice === `Skip ALL tier ${rec.tier} actions`) { skippedTiers.add(rec.tier); logSkip(rec, 'skipped-tier-bulk', 'tier-skipped-by-user'); continue; }
+    if (choice === 'Skip') { logSkip(rec, 'skipped', 'user-skip'); continue; }
 
-    const withBackup = decision.response === 'Apply with backup';
+    // Only an approved choice of "Apply ..." carries a change out; any other answer ends the run here.
+    if (decision?.approved !== true || (choice !== 'Apply with backup' && choice !== 'Apply WITHOUT backup')) {
+      const name = r => `${r.id} (${r.suggestedAction})`;
+      const carriedOut = appliedRecs.map(name);
+      const notCarriedOut = recommendations.slice(recommendations.indexOf(rec)).filter(r => r.tier <= maxRiskTier && !skippedTiers.has(r.tier)).map(name);
+      const before = `Carried out before: ${carriedOut.join('; ') || 'nothing'}.`;
+      const open = `Not carried out: ${notCarriedOut.join('; ')}.`;
+      const reason = choice === 'Auto-approved (non-interactive mode)'
+        ? `Ended before ${carriedOut.length ? 'the next' : 'the first'} change: a non-interactive run carries out no proposal, each one needs a chosen option. Proposals it would have carried out: ${notCarriedOut.join('; ')}. ${before}`
+        : choice === 'Apply with backup' || choice === 'Apply WITHOUT backup'
+          ? `Ended before "${rec.suggestedAction}": the answer "${choice}" was not approved. ${before} ${open}`
+          : `Ended before "${rec.suggestedAction}": the answer was none of the offered options${choice ? ` ("${choice}")` : ''}. ${before} ${open}`;
+      ctx.log?.('warn', reason);
+      return { success: false, reason, carriedOut, notCarriedOut, skipped: skippedWithReasons(), recommendationsCount: recommendations.length, actionsApplied: actionsApplied, actionsSkipped: actionsSkipped, estimatedSavingsUsd: estimatedSavingsUsd, reportFile: null };
+    }
+
+    const withBackup = choice === 'Apply with backup';
     const entry = { recId: rec.id, tier: rec.tier, title: rec.title, withBackup };
 
-    if (withBackup && rec.backupNeeded) {
+    if (withBackup) {
+      // "with backup" applies only after a backup that was made
+      if (noBackup) { logSkip(rec, 'no-backup-possible', NO_BACKUP); continue; }
       const backupRes = await ctx.task(backupTask, { recommendation: rec, subscriptionId: resolvedSub, backupContainerStorageAccount });
       entry.backup = backupRes?.value;
-      if (!backupRes?.value?.success && !backupRes?.value?.skipped) {
-        actionsSkipped++; entry.status = 'backup-failed'; actionLog.push(entry); continue;
+      if (backupRes?.value?.success !== true || backupRes.value.skipped === true) {
+        actionsSkipped++; entry.status = 'backup-failed'; entry.reason = `backup-failed: ${backupRes?.value?.reason || 'no backup was made'}`; actionLog.push(entry); continue;
       }
     }
 
     const applyRes = await ctx.task(applyTask, { recommendation: rec, subscriptionId: resolvedSub });
     entry.apply = applyRes?.value;
     if (!applyRes?.value?.success) {
-      actionsSkipped++; entry.status = 'apply-failed'; actionLog.push(entry); continue;
+      actionsSkipped++; entry.status = 'apply-failed'; entry.reason = `apply-failed: ${applyRes?.value?.reason || applyRes?.value?.stderrTail || 'unknown'}`; actionLog.push(entry); continue;
     }
 
     const verifyRes = await ctx.task(verifyTask, { recommendation: rec, subscriptionId: resolvedSub });
     entry.verify = verifyRes?.value;
     entry.status = verifyRes?.value?.verified ? 'applied' : 'applied-unverified';
     actionsApplied++;
+    appliedRecs.push(rec);
     estimatedSavingsUsd += Number(rec.estimatedMonthlySavingsUsd) || 0;
     actionLog.push(entry);
   }
@@ -563,7 +591,7 @@ export async function process(inputs, ctx) {
   });
 
   // ---- Final review breakpoint --------------------------------------------
-  const finalApproval = await ctx.breakpoint({
+  const finalApproval = await ask(ctx, {
     title: 'Review cost-reduction report',
     breakpointId: 'azure-systems-cost-reduction.final-review',
     question: `Cost-reduction run complete. Applied ${actionsApplied}, skipped ${actionsSkipped}, est. savings ${currency} ${estimatedSavingsUsd}/mo. Report: ${report?.value?.reportFile}`,
@@ -575,6 +603,7 @@ export async function process(inputs, ctx) {
     success: finalApproval?.approved === true,
     recommendationsCount: recommendations.length,
     actionsApplied, actionsSkipped,
+    skipped: skippedWithReasons(),
     estimatedSavingsUsd: report?.value?.estimatedSavingsUsd ?? estimatedSavingsUsd,
     reportFile: report?.value?.reportFile ?? null,
   };
