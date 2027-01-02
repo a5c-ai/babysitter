@@ -6,13 +6,19 @@
  * Each process is run here the way the SDK runs it: on a stand-in context that throws such an error at every step
  * and question that has no answer yet, and runs the process again once the answer is given. A step counts as
  * carried out only when its pause reached the caller. Stand-in answers only; no cloud command, no agent, no network.
+ *
+ * A cancelled step (`task:cancel`) throws an error of the same family, EffectCancelledError. That one is a failure of
+ * the step and stays with the catch: the teardown and the report depend on it.
  */
 import { describe, it, expect } from 'vitest';
 
+const CANCEL = Symbol('cancel this step');
+const cancelled = (id) => Object.assign(new Error(`Effect ${id} cancelled`), { name: 'EffectCancelledError', isIntrinsic: true });
 const pause = (id) => Object.assign(new Error(`Effect ${id} requested`), { name: 'EffectRequestedError', isIntrinsic: true });
 
 /**
- * Runs `process` to its end. `answerTask(id)` and `answerQuestion(breakpointId)` give the answer of a step or question.
+ * Runs `process` to its end. `answerTask(id)` and `answerQuestion(breakpointId)` give the answer of a step or question;
+ * the answer CANCEL cancels the step.
  * Returns the result (or the error the process ended with) and the steps and questions that were carried out, in order.
  */
 async function runPaused(process, inputs, { answerTask, answerQuestion = () => ({ approved: true, response: 'Approve' }) }) {
@@ -29,6 +35,7 @@ async function runPaused(process, inputs, { answerTask, answerQuestion = () => (
         const id = String(definition?.id ?? 'task');
         const k = key('task', id);
         if (!answers.has(k)) throw Object.assign(pause(k), { pending: { k, id, kind: 'task' } });
+        if (answers.get(k) === CANCEL) throw cancelled(k);
         return answers.get(k);
       },
       async breakpoint(payload, options) {
@@ -76,16 +83,40 @@ describe.each([['aws', { accountId: 'a' }], ['gcp', { projectId: 'p' }]])('%s-sy
     expect(steps.filter((id) => id === 'verify')).toHaveLength(2);
     expect(result).toMatchObject({ success: true, actionsApplied: 2, actionsSkipped: 0 });
   });
+
+  it('a cancelled apply step is listed as failed, and the next proposal is asked and applied', async () => {
+    const { process } = await import(`../specializations/devops-sre-platform/${cloud}-systems-cost-reduction.js`);
+    const recommendations = [proposal('r1'), proposal('r2')];
+    let applies = 0;
+    const { result, error, carriedOut } = await runPaused(process, inputs, {
+      answerTask: (id) => (id.replace(`${cloud}-`, '') === 'apply' && ++applies === 1 ? CANCEL : {
+        value: {
+          ready: true, loggedIn: true, success: true, verified: true, reportFile: 'report.md',
+          account: { id: 'a' }, currentProject: { projectId: 'p' }, recommendations, data: recommendations,
+        },
+      }),
+      answerQuestion: (id) => (id.includes('.action.') ? { approved: true, response: 'Apply WITHOUT backup' } : { approved: true, response: 'Approve' }),
+    });
+    expect(error).toBeUndefined();
+    expect(carriedOut.filter((id) => id.startsWith('? ') && id.includes('.action.'))).toHaveLength(2);
+    expect(result).toMatchObject({ success: true, actionsApplied: 1, actionsSkipped: 1 });
+  });
 });
 
 describe('cloud-chaos-monkey: the test environment stands while the test runs, and is taken down once at the end', () => {
   const scenarios = [{ id: 'S1', title: 'kill a node', executionType: 'automated' }];
-  const run = async () => {
+  const run = async ({ cancelAfterProvisioning = false } = {}) => {
+    let last = '';
     const { process } = await import('../specializations/devops-sre-platform/cloud-chaos-monkey.js');
     return runPaused(process, { provider: 'aws', projectIdentifier: '000000000000', region: 'eu-west-1' }, {
-      answerTask: (id) => (id === 'process-scenario-selection'
-        ? { selectedScenarios: scenarios }
-        : { summary: 'ok', scenarioCount: scenarios.length, scenarios, resilienceScore: 80, reportPath: 'report.html' }),
+      answerTask: (id) => {
+        const afterProvisioning = last === 'provision-shadow-environment';
+        last = id;
+        if (cancelAfterProvisioning && afterProvisioning) return CANCEL;
+        return id === 'process-scenario-selection'
+          ? { selectedScenarios: scenarios }
+          : { summary: 'ok', scenarioCount: scenarios.length, scenarios, resilienceScore: 80, reportPath: 'report.html' };
+      },
       answerQuestion: () => ({ approved: true, response: 'all' }),
     });
   };
@@ -101,6 +132,15 @@ describe('cloud-chaos-monkey: the test environment stands while the test runs, a
     expect(result.error).toBeUndefined();
     expect(result.phasesExecuted).not.toContain('emergency-teardown');
     expect(result.teardown?.verification).toBeDefined();
+  });
+
+  it('a step cancelled while the environment stands: the environment is taken down, once', async () => {
+    const { result, error, carriedOut } = await run({ cancelAfterProvisioning: true });
+    expect(error).toBeUndefined();
+    expect(carriedOut).toContain('provision-shadow-environment');
+    expect(carriedOut.filter((id) => /teardown-shadow-environment/.test(id))).toHaveLength(1);
+    expect(result.success).toBe(false);
+    expect(result.phasesExecuted).toContain('emergency-teardown');
   });
 });
 
@@ -119,6 +159,14 @@ describe('the shared patterns', () => {
     const { safeTask } = await import('../methodologies/process-hardening/process-hardening-patterns.js');
     const results = { deviations: [] };
     const ctx = { log() {}, task: async () => { throw new Error('boom'); } };
+    await safeTask(ctx, { id: 'step' }, {}, { phase: 'p', results }).catch(() => {});
+    expect(results.deviations).toHaveLength(1);
+  });
+
+  it('safeTask records a cancelled step as a failed one', async () => {
+    const { safeTask } = await import('../methodologies/process-hardening/process-hardening-patterns.js');
+    const results = { deviations: [] };
+    const ctx = { log() {}, task: async () => { throw cancelled('step'); } };
     await safeTask(ctx, { id: 'step' }, {}, { phase: 'p', results }).catch(() => {});
     expect(results.deviations).toHaveLength(1);
   });
