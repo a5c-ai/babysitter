@@ -252,6 +252,23 @@ describe("createRun", () => {
     expect("prompt" in journal[0].data).toBe(false);
   });
 
+  test("warns when inputSchema has keywords that are not checked", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    await createRun({
+      runsDir: tmpRoot,
+      runId: "run-input-schema-warning",
+      request: "input schema warning",
+      inputs: { mode: "turbo" },
+      inputSchema: {
+        type: "object",
+        properties: { mode: { type: "string", enum: ["fast", "slow"] } },
+      },
+    });
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"enum" at mode'));
+  });
+
   test("returns an absolute runDir even when runsDir is relative", async () => {
     const workspace = await fs.mkdtemp(path.join(tmpRoot, "relative-runsdir-"));
     const originalCwd = process.cwd();

@@ -8,7 +8,7 @@ import { RunEntrypointMetadata } from "../storage/types";
 import { nextUlid } from "../storage/ulids";
 import type { CreateRunOptions, CreateRunResult } from "./types";
 import { callRuntimeHook } from "./hooks/runtime";
-import { validateAgainstSchema } from "./schemaValidator";
+import { validateAgainstSchema, warnIgnoredKeywords } from "./schemaValidator";
 import { BabysitterRuntimeError } from "./exceptions";
 import { resolveProjectRootForRun, resolveRunsDir } from "../config";
 import { hashProcessCodeFile } from "./processCodeHash";
@@ -36,6 +36,7 @@ export async function createRun(options: CreateRunOptions): Promise<CreateRunRes
     : undefined;
   // Validate inputs against inputSchema if both are provided
   if (options.inputSchema && options.inputs !== undefined) {
+    warnIgnoredKeywords(options.inputSchema, `inputSchema of run ${runId}`);
     const validation = validateAgainstSchema(options.inputs, options.inputSchema);
     if (!validation.valid) {
       throw new BabysitterRuntimeError(
