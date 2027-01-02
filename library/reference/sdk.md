@@ -1416,6 +1416,8 @@ export const liveVerifyTask = defineTask("live-verify", (args, taskCtx) => ({
 
 If `task:post --status ok --value-inline '{"verified":true}'` is used for that task, the shared SDK commit path rejects the post with `RunFailedError` details containing `reason: "validation_error"` and the schema errors. The rejected post does not write `result.json` or append `EFFECT_RESOLVED`.
 
+A failed command posted with `--status error` is not validated, because it has no output to check. The task then returns `{ success: false, exitCode, stdout, stderr, error }`, so check for `success: false` before you read the schema's fields.
+
 Options:
 
 * `--runs-dir <path>`: base runs directory (default current working dir)

@@ -265,6 +265,8 @@ export interface CommitEffectResultOptions {
   effectId: string;
   invocationKey?: string;
   logger?: ProcessLogger;
+  /** `result.value` describes a failed shell command, not its output, so the task's `outputSchema` does not apply. */
+  normalizedShellFailure?: boolean;
   result: {
     status: "ok" | "error";
     value?: unknown;

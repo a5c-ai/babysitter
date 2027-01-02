@@ -328,7 +328,7 @@ function extractBreakpointAnswer(value: unknown): Record<string, unknown> {
 }
 
 async function validateTaskResultOutputSchema(options: CommitEffectResultOptions, record: EffectRecord) {
-  if (record.kind !== "shell" || options.result.status !== "ok") {
+  if (record.kind !== "shell" || options.result.status !== "ok" || options.normalizedShellFailure) {
     return;
   }
 

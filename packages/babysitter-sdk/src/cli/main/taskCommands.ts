@@ -216,6 +216,7 @@ export async function handleTaskPost(parsed: ParsedArgs): Promise<number> {
     runDir,
     effectId: parsed.effectId,
     invocationKey: parsed.invocationKey ?? record.invocationKey,
+    normalizedShellFailure,
     result:
       committedStatus === "ok"
         ? {
