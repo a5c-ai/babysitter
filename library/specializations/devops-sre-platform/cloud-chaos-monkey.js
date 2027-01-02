@@ -508,6 +508,8 @@ export async function process(inputs, ctx) {
   });
 
   } catch (err) {
+    // The SDK pauses a run by throwing: that is no failure of this step, pass it on.
+    if (err?.isIntrinsic) throw err;
     output.success = false;
     output.error = err.message;
     ctx.log(`Process error in phase execution: ${err.message}`);
@@ -528,6 +530,8 @@ export async function process(inputs, ctx) {
         output.teardown = emergencyTeardown;
         output.phasesExecuted.push('emergency-teardown');
       } catch (teardownErr) {
+        // The SDK pauses a run by throwing: that is no failure of this step, pass it on.
+        if (teardownErr?.isIntrinsic) throw teardownErr;
         ctx.log(`Emergency teardown failed: ${teardownErr.message}`);
       }
     }
@@ -548,7 +552,7 @@ export async function process(inputs, ctx) {
     region,
     chaosPrefix,
     hints,
-    shadowEnv: shadowEnvResult,
+    shadowEnv: output.shadowEnv,
     shadowPlan: shadowPlanResult,
   });
 
@@ -560,7 +564,7 @@ export async function process(inputs, ctx) {
     region,
     chaosPrefix,
     hints,
-    shadowEnv: shadowEnvResult,
+    shadowEnv: output.shadowEnv,
     teardownResult,
   });
 

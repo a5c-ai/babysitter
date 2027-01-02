@@ -607,6 +607,8 @@ export async function process(inputs, ctx) {
       applied.push({ ...rec, backedUp, verified: ve?.value?.verified === true, appliedAt: new Date().toISOString() });
       totalSavings += Number(rec.savingsUsd) || 0;
     } catch (e) {
+      // The SDK pauses a run by throwing: that is no failure of this step, pass it on.
+      if (e?.isIntrinsic) throw e;
       ctx.log?.('warn', `Action ${rec.id} failed: ${e.message}`);
       skipped.push({ ...rec, reason: `apply-failed: ${e.message}`, backedUp });
     }

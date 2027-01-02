@@ -56,6 +56,8 @@ export async function safeTask(ctx, taskDef, args, { phase, results, retries = 1
     try {
       return await ctx.task(taskDef, args);
     } catch (err) {
+      // The SDK pauses a run by throwing: that is no failure of this step, pass it on.
+      if (err?.isIntrinsic) throw err;
       ctx.log(`Error in ${phase || 'unknown'}: ${err.message}`, { attempt, retries });
       if (attempt === retries) {
         if (results?.deviations) {
@@ -274,6 +276,8 @@ export async function process(inputs, ctx) {
 
     return { success: true, ...results };
   } catch (err) {
+    // The SDK pauses a run by throwing: that is no failure of this step, pass it on.
+    if (err?.isIntrinsic) throw err;
     ctx.log('Process failed with partial results', { error: err.message });
     return { success: false, error: err.message, ...results };
   }

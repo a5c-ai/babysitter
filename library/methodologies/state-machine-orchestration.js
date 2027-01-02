@@ -369,6 +369,8 @@ export async function process(inputs, ctx) {
       }
 
     } catch (error) {
+      // The SDK pauses a run by throwing: that is no failure of this step, pass it on.
+      if (error?.isIntrinsic) throw error;
       // Handle errors and transition to failed state
       taskContext.errors.push({
         state: currentState,
