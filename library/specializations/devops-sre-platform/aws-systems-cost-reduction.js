@@ -417,6 +417,12 @@ const finalReportTask = defineTask('aws-final-report', (args, taskCtx) => ({
 // Process
 // ---------------------------------------------------------------------------
 
+// Each question has an id of its own.
+const ask = (ctx, { breakpointId, expert, tags, ...question }, more = {}) => ctx.breakpoint(question, { breakpointId, expert, tags, ...more });
+// The questions before a change are asked every time.
+const EVERY_TIME = { autoApproveAfterN: -1, presentAlwaysApprove: false };
+const NO_BACKUP = 'no-backup-possible: this proposal has no backup; choose "Apply WITHOUT backup" to apply it';
+
 export async function process(inputs, ctx) {
   const {
     accountId,
@@ -443,13 +449,13 @@ export async function process(inputs, ctx) {
   if (!bootstrap?.value?.ready) {
     const missing = bootstrap.value?.pendingInstall || ['aws', 'jq'].filter(t => !bootstrap.value?.[t]?.present);
     if (installPolicy === 'never') throw new Error(`Required CLIs missing: ${missing.join(', ')}.`);
-    const ok = await ctx.breakpoint({
+    const ok = await ask(ctx, {
       title: 'Install missing AWS CLIs',
       breakpointId: 'aws-systems-cost-reduction.install-clis',
       question: `Missing: ${missing.join(', ')}. Approve install?`,
       options: ['Approve install', 'Skip (run will fail)', 'Cancel'],
       expert: 'owner', tags: ['install-gate', 'pre-bootstrap'],
-    });
+    }, EVERY_TIME);
     if (!ok?.approved || ok.response === 'Cancel') return empty;
     if (ok.response === 'Approve install') {
       bootstrap = await ctx.task(cliBootstrapTask, { installPolicy: 'auto' });
@@ -460,7 +466,7 @@ export async function process(inputs, ctx) {
   // ---- Bootstrap: auth ----------------------------------------------------
   let auth = await ctx.task(awsAuthTask, { authMethod, ssoProfile, assumeRoleArn, staticCredentials, accountIdHint: accountId, regionsHint: regions });
   if (!auth?.value?.loggedIn) {
-    const pick = await ctx.breakpoint({
+    const pick = await ask(ctx, {
       title: 'Pick AWS authentication method',
       breakpointId: 'aws-systems-cost-reduction.auth-method',
       question: `No usable AWS session (error: ${auth?.value?.error || 'unknown'}). How should I authenticate?`,
@@ -471,15 +477,15 @@ export async function process(inputs, ctx) {
     let m = 'use-existing', sso = ssoProfile, arn = assumeRoleArn, creds = staticCredentials;
     if (pick.response.includes('SSO')) {
       m = 'sso';
-      const r = await ctx.breakpoint({ title: 'AWS SSO profile name', breakpointId: 'aws-systems-cost-reduction.sso-profile', question: 'Enter SSO profile name (configured via `aws configure sso`).', options: ['Submitted', 'Cancel'], expert: 'owner', tags: ['auth-gate'] });
+      const r = await ask(ctx, { title: 'AWS SSO profile name', breakpointId: 'aws-systems-cost-reduction.sso-profile', question: 'Enter SSO profile name (configured via `aws configure sso`).', options: ['Submitted', 'Cancel'], expert: 'owner', tags: ['auth-gate'] });
       sso = r?.feedback || r?.response || null;
     } else if (pick.response.includes('Static')) {
       m = 'static';
-      const r = await ctx.breakpoint({ title: 'AWS static credentials', breakpointId: 'aws-systems-cost-reduction.static-creds', question: 'Paste JSON {accessKeyId, secretAccessKey, sessionToken?, region?}.', options: ['Submitted', 'Cancel'], expert: 'owner', tags: ['auth-gate', 'sensitive-input'] });
+      const r = await ask(ctx, { title: 'AWS static credentials', breakpointId: 'aws-systems-cost-reduction.static-creds', question: 'Paste JSON {accessKeyId, secretAccessKey, sessionToken?, region?}.', options: ['Submitted', 'Cancel'], expert: 'owner', tags: ['auth-gate', 'sensitive-input'] });
       try { creds = JSON.parse(r?.feedback || r?.response || '{}'); } catch { creds = null; }
     } else if (pick.response.includes('Assume')) {
       m = 'assume-role';
-      const r = await ctx.breakpoint({ title: 'AWS role ARN to assume', breakpointId: 'aws-systems-cost-reduction.assume-arn', question: 'Enter role ARN (arn:aws:iam::<account>:role/<name>).', options: ['Submitted', 'Cancel'], expert: 'owner', tags: ['auth-gate'] });
+      const r = await ask(ctx, { title: 'AWS role ARN to assume', breakpointId: 'aws-systems-cost-reduction.assume-arn', question: 'Enter role ARN (arn:aws:iam::<account>:role/<name>).', options: ['Submitted', 'Cancel'], expert: 'owner', tags: ['auth-gate'] });
       arn = r?.feedback || r?.response || null;
     }
     auth = await ctx.task(awsAuthTask, { authMethod: m, ssoProfile: sso, assumeRoleArn: arn, staticCredentials: creds, accountIdHint: accountId, regionsHint: regions });
@@ -490,7 +496,7 @@ export async function process(inputs, ctx) {
   const resolvedRegions = (regions && regions.length) ? regions : (auth.value.enabledRegions || ['us-east-1']);
 
   // ---- Scope confirmation -------------------------------------------------
-  const scope = await ctx.breakpoint({
+  const scope = await ask(ctx, {
     title: 'Confirm AWS cost-reduction scope',
     breakpointId: 'aws-systems-cost-reduction.scope',
     question: [
@@ -544,9 +550,10 @@ export async function process(inputs, ctx) {
     if (rec.tier > maxRiskTier) { skipped.push({ ...rec, reason: 'above-max-tier' }); continue; }
     if (skippedTiers.has(rec.tier)) { skipped.push({ ...rec, reason: 'tier-skipped-by-user' }); continue; }
 
-    const decision = await ctx.breakpoint({
+    const noBackup = rec.backupNeeded === false;
+    const decision = await ask(ctx, {
       title: `[Tier ${rec.tier}] ${rec.category}: ${rec.resource?.kind || '?'}/${rec.resource?.id || rec.resource?.name || '?'}`,
-      breakpointId: `aws-systems-cost-reduction.action.${rec.id}`,
+      breakpointId: `destroy.aws-systems-cost-reduction.action.${rec.id}`,
       question: [
         `${rec.description}`,
         `Region: ${rec.resource?.region || 'n/a'}`,
@@ -560,20 +567,38 @@ export async function process(inputs, ctx) {
         `Consequences:`,
         ...((rec.consequences || []).map(c => `  - ${c}`)),
       ].join('\n'),
-      options: ['Apply with backup', 'Apply WITHOUT backup', 'Skip', 'Skip all in this tier'],
+      options: [...(noBackup ? [] : ['Apply with backup']), 'Apply WITHOUT backup', 'Skip', 'Skip all in this tier'],
       expert: 'owner',
       tags: ['action-gate', `tier-${rec.tier}`, rec.category],
-    });
+    }, EVERY_TIME);
 
-    const choice = decision?.response || 'Skip';
+    const choice = typeof decision?.response === 'string' ? decision.response : '';
     if (choice === 'Skip') { skipped.push({ ...rec, reason: 'user-skip' }); continue; }
     if (choice === 'Skip all in this tier') { skippedTiers.add(rec.tier); skipped.push({ ...rec, reason: 'tier-skipped-by-user' }); continue; }
 
+    // Only an approved choice of "Apply ..." carries a change out; any other answer ends the run here.
+    if (decision?.approved !== true || (choice !== 'Apply with backup' && choice !== 'Apply WITHOUT backup')) {
+      const name = r => `${r.id} (${r.suggestedAction})`;
+      const carriedOut = applied.map(name);
+      const notCarriedOut = recs.slice(recs.indexOf(rec)).filter(r => r.tier <= maxRiskTier && !skippedTiers.has(r.tier)).map(name);
+      const before = `Carried out before: ${carriedOut.join('; ') || 'nothing'}.`;
+      const open = `Not carried out: ${notCarriedOut.join('; ')}.`;
+      const reason = choice === 'Auto-approved (non-interactive mode)'
+        ? `Ended before ${carriedOut.length ? 'the next' : 'the first'} change: a non-interactive run carries out no proposal, each one needs a chosen option. Proposals it would have carried out: ${notCarriedOut.join('; ')}. ${before}`
+        : choice === 'Apply with backup' || choice === 'Apply WITHOUT backup'
+          ? `Ended before "${rec.suggestedAction}": the answer "${choice}" was not approved. ${before} ${open}`
+          : `Ended before "${rec.suggestedAction}": the answer was none of the offered options${choice ? ` ("${choice}")` : ''}. ${before} ${open}`;
+      ctx.log?.('warn', reason);
+      return { success: false, reason, carriedOut, notCarriedOut, skipped: skipped.map(s => ({ id: s.id, reason: s.reason })), recommendationsCount: recs.length, actionsApplied: applied.length, actionsSkipped: skipped.length, estimatedSavingsUsd: totalSavings, reportFile: null };
+    }
+
     let backedUp = false;
-    if (choice === 'Apply with backup' && rec.backupNeeded !== false) {
+    if (choice === 'Apply with backup') {
+      // "with backup" applies only after a backup that was made
+      if (noBackup) { skipped.push({ ...rec, reason: NO_BACKUP }); continue; }
       const bk = await ctx.task(backupTask, { backupCommand: rec.backupCommand, resourceKind: rec.resource?.kind, resourceId: rec.resource?.id || rec.resource?.name });
-      if (bk?.value?.success === false) { skipped.push({ ...rec, reason: `backup-failed: ${bk?.value?.stderr || 'unknown'}` }); continue; }
-      backedUp = bk?.value?.backedUp === true;
+      backedUp = bk?.value?.success === true && bk?.value?.backedUp === true;
+      if (!backedUp) { skipped.push({ ...rec, reason: `backup-failed: ${bk?.value?.stderr || 'no backup was made'}` }); continue; }
     }
     try {
       const ap = await ctx.task(applyTask, { suggestedAction: rec.suggestedAction });
@@ -598,7 +623,7 @@ export async function process(inputs, ctx) {
   });
 
   // ---- Phase 7: final review ---------------------------------------------
-  const approval = await ctx.breakpoint({
+  const approval = await ask(ctx, {
     title: 'Review cost-reduction output',
     breakpointId: 'aws-systems-cost-reduction.final-review',
     question: [
@@ -615,6 +640,7 @@ export async function process(inputs, ctx) {
     recommendationsCount: recs.length,
     actionsApplied: applied.length,
     actionsSkipped: skipped.length,
+    skipped: skipped.map(s => ({ id: s.id, reason: s.reason })),
     estimatedSavingsUsd: totalSavings,
     reportFile: report?.value?.reportFile ?? null,
   };

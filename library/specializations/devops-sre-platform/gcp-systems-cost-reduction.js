@@ -365,6 +365,12 @@ const finalReportTask = defineTask('gcp-final-report', (args, taskCtx) => ({
 // Process
 // ---------------------------------------------------------------------------
 
+// Each question has an id of its own.
+const ask = (ctx, { breakpointId, expert, tags, ...question }, more = {}) => ctx.breakpoint(question, { breakpointId, expert, tags, ...more });
+// The questions before a change are asked every time.
+const EVERY_TIME = { autoApproveAfterN: -1, presentAlwaysApprove: false };
+const NO_BACKUP = 'no-backup-possible: this proposal has no backup; choose "Apply WITHOUT backup" to apply it';
+
 export async function process(inputs, ctx) {
   const {
     projectId,
@@ -390,14 +396,14 @@ export async function process(inputs, ctx) {
   if (!bootstrap?.value?.ready) {
     const missing = bootstrap.value?.pendingInstall || ['gcloud', 'bq', 'jq'].filter(t => !bootstrap.value?.[t]?.present);
     if (installPolicy === 'never') throw new Error(`Required CLIs missing: ${missing.join(', ')}. Re-run with installPolicy=ask or auto.`);
-    const installApproval = await ctx.breakpoint({
+    const installApproval = await ask(ctx, {
       title: 'Install missing GCP CLIs',
       breakpointId: 'gcp-systems-cost-reduction.install-clis',
       question: `Missing tools: ${missing.join(', ')}. Approve installation?`,
       options: ['Approve install', 'Skip (run will fail)', 'Cancel'],
       expert: 'owner',
       tags: ['install-gate', 'pre-bootstrap'],
-    });
+    }, EVERY_TIME);
     if (!installApproval?.approved || installApproval?.response === 'Cancel') return emptyResult;
     if (installApproval.response === 'Approve install') {
       bootstrap = await ctx.task(cliBootstrapTask, { installPolicy: 'auto' });
@@ -408,7 +414,7 @@ export async function process(inputs, ctx) {
   // ---- Bootstrap: login + project select ---------------------------------
   let auth = await ctx.task(gcloudAuthTask, { authMethod, serviceAccountKeyFile, projectId });
   if (!auth?.value?.loggedIn) {
-    const methodChoice = await ctx.breakpoint({
+    const methodChoice = await ask(ctx, {
       title: 'Pick GCP authentication method',
       breakpointId: 'gcp-systems-cost-reduction.auth-method',
       question: 'No active gcloud session. How should I authenticate?',
@@ -420,7 +426,7 @@ export async function process(inputs, ctx) {
     const chosenMethod = methodChoice.response.includes('Service') ? 'service-account' : 'gcloud-login';
     let chosenKey = serviceAccountKeyFile;
     if (chosenMethod === 'service-account' && !chosenKey) {
-      const keyInput = await ctx.breakpoint({
+      const keyInput = await ask(ctx, {
         title: 'Provide service-account key file path',
         breakpointId: 'gcp-systems-cost-reduction.sa-key',
         question: 'Absolute path to the service-account JSON key file on this host.',
@@ -436,7 +442,7 @@ export async function process(inputs, ctx) {
 
   // ---- Project confirmation ----------------------------------------------
   if (auth.value.currentProject?.projectId !== projectId) {
-    const projPick = await ctx.breakpoint({
+    const projPick = await ask(ctx, {
       title: 'Confirm GCP project',
       breakpointId: 'gcp-systems-cost-reduction.project-pick',
       question: [
@@ -453,7 +459,7 @@ export async function process(inputs, ctx) {
   }
 
   // ---- Scope confirmation ------------------------------------------------
-  const scopeApproval = await ctx.breakpoint({
+  const scopeApproval = await ask(ctx, {
     title: 'Confirm GCP cost-reduction scope',
     breakpointId: 'gcp-systems-cost-reduction.scope',
     question: [
@@ -497,9 +503,10 @@ export async function process(inputs, ctx) {
     if (rec.tier > maxRiskTier) { skipped.push({ ...rec, reason: 'above-max-tier' }); continue; }
     if (skippedTiers.has(rec.tier)) { skipped.push({ ...rec, reason: 'tier-skipped-by-user' }); continue; }
 
-    const decision = await ctx.breakpoint({
+    const noBackup = rec.backupNeeded === false;
+    const decision = await ask(ctx, {
       title: `[Tier ${rec.tier}] ${rec.category}: ${rec.resource.kind}/${rec.resource.name}`,
-      breakpointId: `gcp-systems-cost-reduction.action.${rec.id}`,
+      breakpointId: `destroy.gcp-systems-cost-reduction.action.${rec.id}`,
       question: [
         `${rec.description}`,
         `Project: ${rec.resource.project}${rec.resource.location ? ' (' + rec.resource.location + ')' : ''}`,
@@ -513,19 +520,37 @@ export async function process(inputs, ctx) {
         `Consequences:`,
         ...(rec.consequences || []).map(c => `  - ${c}`),
       ].join('\n'),
-      options: ['Apply with backup', 'Apply WITHOUT backup', 'Skip', 'Skip all in this tier'],
+      options: [...(noBackup ? [] : ['Apply with backup']), 'Apply WITHOUT backup', 'Skip', 'Skip all in this tier'],
       expert: 'owner',
       tags: ['action-gate', `tier-${rec.tier}`, rec.category],
-    });
+    }, EVERY_TIME);
 
-    const choice = decision?.response || 'Skip';
+    const choice = typeof decision?.response === 'string' ? decision.response : '';
     if (choice === 'Skip') { skipped.push({ ...rec, reason: 'user-skip' }); continue; }
     if (choice === 'Skip all in this tier') { skippedTiers.add(rec.tier); skipped.push({ ...rec, reason: 'tier-skipped-by-user' }); continue; }
 
+    // Only an approved choice of "Apply ..." carries a change out; any other answer ends the run here.
+    if (decision?.approved !== true || (choice !== 'Apply with backup' && choice !== 'Apply WITHOUT backup')) {
+      const name = r => `${r.id} (${r.suggestedAction})`;
+      const carriedOut = applied.map(name);
+      const notCarriedOut = recs.slice(recs.indexOf(rec)).filter(r => r.tier <= maxRiskTier && !skippedTiers.has(r.tier)).map(name);
+      const before = `Carried out before: ${carriedOut.join('; ') || 'nothing'}.`;
+      const open = `Not carried out: ${notCarriedOut.join('; ')}.`;
+      const reason = choice === 'Auto-approved (non-interactive mode)'
+        ? `Ended before ${carriedOut.length ? 'the next' : 'the first'} change: a non-interactive run carries out no proposal, each one needs a chosen option. Proposals it would have carried out: ${notCarriedOut.join('; ')}. ${before}`
+        : choice === 'Apply with backup' || choice === 'Apply WITHOUT backup'
+          ? `Ended before "${rec.suggestedAction}": the answer "${choice}" was not approved. ${before} ${open}`
+          : `Ended before "${rec.suggestedAction}": the answer was none of the offered options${choice ? ` ("${choice}")` : ''}. ${before} ${open}`;
+      ctx.log?.('warn', reason);
+      return { success: false, reason, carriedOut, notCarriedOut, skipped: skipped.map(s => ({ id: s.id, reason: s.reason })), recommendationsCount: recs.length, actionsApplied: applied.length, actionsSkipped: skipped.length, estimatedSavingsUsd: totalSavings, reportFile: null };
+    }
+
     let backupRef = null;
-    if (choice === 'Apply with backup' && rec.backupNeeded !== false) {
+    if (choice === 'Apply with backup') {
+      // "with backup" applies only after a backup that was made
+      if (noBackup) { skipped.push({ ...rec, reason: NO_BACKUP }); continue; }
       const bk = await ctx.task(backupTask, { resourceKind: rec.resource.kind, resourceName: rec.resource.name, backupCommand: rec.backupCommand, backupGcsBucket });
-      if (!bk?.value?.success) { skipped.push({ ...rec, reason: `backup-failed: ${bk?.value?.reason || 'unknown'}` }); continue; }
+      if (bk?.value?.success !== true) { skipped.push({ ...rec, reason: `backup-failed: ${bk?.value?.reason || 'no backup was made'}` }); continue; }
       backupRef = bk.value.backupRef;
     }
 
@@ -551,7 +576,7 @@ export async function process(inputs, ctx) {
   });
 
   // ---- Final review breakpoint -------------------------------------------
-  const approval = await ctx.breakpoint({
+  const approval = await ask(ctx, {
     title: 'Review GCP cost-reduction output',
     breakpointId: 'gcp-systems-cost-reduction.final-review',
     question: [
@@ -571,6 +596,7 @@ export async function process(inputs, ctx) {
     recommendationsCount: recs.length,
     actionsApplied: applied.length,
     actionsSkipped: skipped.length,
+    skipped: skipped.map(s => ({ id: s.id, reason: s.reason })),
     estimatedSavingsUsd: totalSavings,
     reportFile: report?.value?.reportFile ?? null,
   };
