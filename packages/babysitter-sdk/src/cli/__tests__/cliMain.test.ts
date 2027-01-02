@@ -359,6 +359,7 @@ describe("CLI main entry", () => {
     ]);
 
     expect(exitCode).toBe(1);
+    expect(commitEffectResultMock).toHaveBeenCalledWith(expect.objectContaining({ normalizedShellFailure: false }));
     const errorPayload = JSON.parse(String(errorSpy.mock.calls.at(-1)?.[0] ?? "{}"));
     expect(errorPayload).toMatchObject({
       name: "RunFailedError",
@@ -486,6 +487,7 @@ describe("CLI main entry", () => {
     expect(commitEffectResultMock).toHaveBeenCalledWith(
       expect.objectContaining({
         effectId: "ef-shell-err",
+        normalizedShellFailure: true,
         result: {
           status: "ok",
           value: {

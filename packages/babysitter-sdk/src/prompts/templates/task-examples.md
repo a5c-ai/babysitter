@@ -108,6 +108,11 @@ export const liveVerifyTask = defineTask('live-verify', (args, taskCtx) => ({
 }));
 ```
 
+If the command fails, the task returns
+`{ success: false, exitCode, stdout, stderr, error }` instead, and `outputSchema`
+does not apply to it. Check for `success: false` before you read the schema's
+fields.
+
 Use `library/processes/shared/deterministic-quality-gate.js` for composable
 preset gates (createGrepCheck, createCompilationGate, createTestSuiteGate,
 createRuntimeSmokeTest).

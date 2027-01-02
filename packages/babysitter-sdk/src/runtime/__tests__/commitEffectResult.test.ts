@@ -302,6 +302,30 @@ describe("commitEffectResult", () => {
     });
   });
 
+  test("commits a failed shell command even though it cannot satisfy outputSchema", async () => {
+    const outputSchema = {
+      type: "object",
+      required: ["verified", "checks"],
+      properties: { verified: { type: "boolean" }, checks: { type: "array" } },
+    };
+    const effect = await requestShellSchemaEffect(outputSchema);
+    const failure = { success: false, exitCode: 2, stdout: "", stderr: "boom", error: "Shell command exited with code 2" };
+
+    await commitEffectResult({
+      runDir: effect.runDir,
+      effectId: effect.effectId,
+      normalizedShellFailure: true,
+      result: { status: "ok", value: failure },
+    });
+
+    const replayed = await runTaskIntrinsic({
+      task: shellSchemaTask,
+      args: { outputSchema },
+      context: await buildTaskContext(effect.runDir, effect.runId),
+    });
+    expect(replayed).toEqual(failure);
+  });
+
   test("commits valid shell ok results that satisfy outputSchema", async () => {
     const outputSchema = {
       type: "object",
