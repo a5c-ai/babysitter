@@ -867,7 +867,7 @@ function commitEffectResult(
 Behavior:
 
 * For successful `kind="shell"` results with a top-level `outputSchema`, validates `value` before any hook, artifact, journal, registry, or state-cache mutation. `outputSchema: false`, `null`, or absence disables this validation.
-* Validation covers `type`, `required`, `properties` and `items`. Any other constraint in the schema, such as `enum` or `minItems`, is ignored with a warning on stderr.
+* Validation covers `type`, `enum`, `const`, `minItems`, `maxItems`, `minimum`, `maximum`, `required`, `properties` and `items`. Any other constraint in the schema, such as `pattern` or `additionalProperties`, is ignored with a warning on stderr.
 * Writes `tasks/<effectId>/result.json` with `value` or normalized error
 * Writes `stdout.txt` / `stderr.txt` if provided
 * Appends `EFFECT_RESOLVED` event

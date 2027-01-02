@@ -733,7 +733,7 @@ Posts a result for an executed task. This is how you commit external execution r
 
 For shell tasks with a top-level `outputSchema`, successful `--status ok` values are validated before commit. Schema failures exit non-zero and do not write `result.json` or append `EFFECT_RESOLVED`.
 
-The validator checks `type`, `required` and `properties` (next to `type: "object"`), and `items` (one schema, next to `type: "array"`). It ignores every other constraint, such as `enum` or `minItems`. An ignored constraint never rejects a value; `task:post` prints a warning on stderr that names the keyword and its place.
+The validator checks `type`, `enum`, `const`, `minItems`, `maxItems`, `minimum` and `maximum`, `required` and `properties` (next to `type: "object"`), and `items` (one schema, next to `type: "array"`). It ignores every other constraint, such as `pattern` or `additionalProperties`. An ignored constraint never rejects a value; `task:post` prints a warning on stderr that names the keyword and its place.
 
 #### Synopsis
 

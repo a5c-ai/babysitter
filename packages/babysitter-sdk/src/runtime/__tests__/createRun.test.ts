@@ -262,11 +262,11 @@ describe("createRun", () => {
       inputs: { mode: "turbo" },
       inputSchema: {
         type: "object",
-        properties: { mode: { type: "string", enum: ["fast", "slow"] } },
+        properties: { mode: { type: "string", pattern: "^(fast|slow)$" } },
       },
     });
 
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"enum" at mode'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"pattern" at mode'));
   });
 
   test("returns an absolute runDir even when runsDir is relative", async () => {

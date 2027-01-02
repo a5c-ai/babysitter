@@ -338,12 +338,43 @@ describe("commitEffectResult", () => {
     expect(replayed).toEqual({ verified: true, checks: [] });
   });
 
+  test("rejects a shell result with fewer items or another status than its outputSchema allows", async () => {
+    const effect = await requestShellSchemaEffect({
+      type: "object",
+      required: ["checks", "status"],
+      properties: {
+        checks: { type: "array", minItems: 1 },
+        status: { type: "string", enum: ["passed", "failed"] },
+      },
+    });
+
+    await expect(
+      commitEffectResult({
+        runDir: effect.runDir,
+        effectId: effect.effectId,
+        result: { status: "ok", value: { checks: [], status: "maybe" } },
+      }),
+    ).rejects.toMatchObject({
+      name: "RunFailedError",
+      details: {
+        reason: "validation_error",
+        errors: [
+          "Expected checks to have at least 1 item(s), got 0",
+          'Expected status to be one of ["passed","failed"]',
+        ],
+      },
+    });
+
+    const index = await buildEffectIndex({ runDir: effect.runDir });
+    expect(index.getByEffectId(effect.effectId)?.status).toBe("requested");
+  });
+
   test("commits a shell result but warns when its outputSchema has keywords that are not checked", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const effect = await requestShellSchemaEffect({
       type: "object",
       required: ["status"],
-      properties: { status: { type: "string", enum: ["passed", "failed"] } },
+      properties: { status: { type: "string", pattern: "^(passed|failed)$" } },
     });
 
     await commitEffectResult({
@@ -356,7 +387,7 @@ describe("commitEffectResult", () => {
     expect(index.getByEffectId(effect.effectId)?.status).toBe("resolved_ok");
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("commit-shell-schema-task"));
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"enum" at status'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"pattern" at status'));
   });
 
   test("does not warn when every keyword of a shell outputSchema is checked", async () => {

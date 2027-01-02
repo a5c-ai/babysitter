@@ -576,7 +576,7 @@ describe("orchestrateIteration integration", () => {
       inputs: {},
       outputSchema: {
         type: "object",
-        properties: { status: { type: "string", enum: ["passed", "failed"] } },
+        properties: { status: { type: "string", pattern: "^(passed|failed)$" } },
       },
     });
     await appendEvent({ runDir, eventType: "RUN_CREATED", event: { runId: "run-output-schema-warning" } });
@@ -585,7 +585,7 @@ describe("orchestrateIteration integration", () => {
     try {
       const result = await orchestrateIteration({ runDir });
       expect(result.status).toBe("completed");
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"enum" at status'));
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('"pattern" at status'));
     } finally {
       warnSpy.mockRestore();
     }
