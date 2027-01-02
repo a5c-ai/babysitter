@@ -821,6 +821,38 @@ describe("handleHookRun stop", () => {
     expect(stopEvents.map((event) => event.data.hookBackoffFireCount)).toEqual([0, 1, 2]);
   });
 
+  it.each([
+    { name: "drives the bound run", iteration: 2, decision: "block" },
+    { name: "journals max iterations to the bound run", iteration: 100, decision: undefined },
+  ])("$name when the stored run_dir belongs to another run", async ({ iteration, decision }) => {
+    process.env.BABYSITTER_HOOK_BACKOFF_BASE = "0.001";
+    process.env.BABYSITTER_HOOK_BACKOFF_CAP = "0.001";
+    const sessionId = "mismatched-run-dir-session";
+    const runsDir = path.join(tmpDir, "runs");
+    const oldRunDir = path.join(runsDir, "old-run");
+    const newRunDir = path.join(runsDir, "new-run");
+    await createRunMetadata(oldRunDir, "old-run");
+    await finishRun(oldRunDir, "RUN_COMPLETED");
+    await createRunMetadata(newRunDir, "new-run");
+    await requestAgentEffect(newRunDir, "effect-new");
+    await createActiveSession(sessionId, "new-run", oldRunDir);
+    const filePath = getSessionFilePath(stateDir, sessionId);
+    const { state, prompt } = await readSessionFile(filePath);
+    await writeSessionFile(filePath, { ...state, iteration }, prompt);
+
+    const code = await callWithStdin(
+      JSON.stringify({ session_id: sessionId }),
+      { ...baseArgs, stateDir, runsDir },
+    );
+
+    expect(code).toBe(0);
+    expect(JSON.parse(getStdout().trim()).decision).toBe(decision);
+    const stopEventCount = async (runDir: string) =>
+      (await loadJournal(runDir)).filter((event) => event.type === "STOP_HOOK_INVOKED").length;
+    expect(await stopEventCount(oldRunDir)).toBe(0);
+    expect(await stopEventCount(newRunDir)).toBe(1);
+  });
+
   it("honors stop-hook backoff env overrides and caps repeated delays", async () => {
     process.env.BABYSITTER_HOOK_BACKOFF_BASE = "0.001";
     process.env.BABYSITTER_HOOK_BACKOFF_CAP = "0.002";

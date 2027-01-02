@@ -102,6 +102,25 @@ export interface StopHookRunStateDetails {
   lookupError?: string;
 }
 
+/**
+ * The run directory stored in the session, unless it belongs to another run.
+ * Older versions of session:associate --force left the previous run's directory behind.
+ */
+export function resolveBoundRunDir(
+  state: { runId?: string; runDir?: string },
+  log: HookLogger,
+): string | undefined {
+  const runDir = state.runDir?.trim();
+  if (!runDir) {
+    return undefined;
+  }
+  if (state.runId && path.basename(path.resolve(runDir)) !== path.basename(state.runId)) {
+    log.warn(`Ignoring stored run directory ${runDir}: it does not match run ${state.runId}`);
+    return undefined;
+  }
+  return runDir;
+}
+
 function resolveCandidateRunDir(
   runId: string,
   runsDir: string,
