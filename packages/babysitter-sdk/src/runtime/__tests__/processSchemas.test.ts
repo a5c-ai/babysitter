@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { validateAgainstSchema } from "../schemaValidator";
+import { findIgnoredKeywords, validateAgainstSchema } from "../schemaValidator";
 
 describe("GAP-PROC-004: Process Parameter Schemas and Validation", () => {
   // ---------------------------------------------------------------------------
@@ -315,6 +315,143 @@ describe("GAP-PROC-004: Process Parameter Schemas and Validation", () => {
       const invalid = validateAgainstSchema({ name: "test", count: 3.5 }, inputSchema);
       expect(invalid.valid).toBe(false);
       expect(invalid.errors.some((e) => e.includes("integer"))).toBe(true);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Group 5: Allowed values, item counts and number ranges
+  // ---------------------------------------------------------------------------
+  describe("allowed values, item counts and number ranges", () => {
+    test.each<[string, Record<string, unknown>, unknown, unknown, string]>([
+      ["enum", { enum: ["passed", "failed"] }, "failed", "maybe", 'Expected root to be one of ["passed","failed"]'],
+      ["const", { const: 3 }, 3, 4, "Expected root to be 3"],
+      ["minItems", { minItems: 2 }, ["a", "b"], ["a"], "Expected root to have at least 2 item(s), got 1"],
+      ["maxItems", { maxItems: 1 }, ["a"], ["a", "b"], "Expected root to have at most 1 item(s), got 2"],
+      ["minimum", { minimum: 0 }, 0, -0.5, "Expected root to be at least 0, got -0.5"],
+      ["maximum", { maximum: 1 }, 1, 1.5, "Expected root to be at most 1, got 1.5"],
+    ])("checks %s, with or without a type: %j", (keyword, schema, rightValue, wrongValue, error) => {
+      const type = Array.isArray(rightValue) ? "array" : typeof rightValue;
+      for (const candidate of [schema, { type, ...schema }]) {
+        expect(validateAgainstSchema(rightValue, candidate)).toEqual({ valid: true, errors: [] });
+        expect(validateAgainstSchema(wrongValue, candidate)).toEqual({ valid: false, errors: [error] });
+        expect(findIgnoredKeywords(candidate)).toEqual([]);
+      }
+    });
+
+    test.each([[false, true], [0, 1], ["", "a"], [null, "a"]])(
+      "checks const %j, which is falsy",
+      (allowed, wrongValue) => {
+        expect(validateAgainstSchema(allowed, { const: allowed }).valid).toBe(true);
+        expect(validateAgainstSchema(wrongValue, { const: allowed }).valid).toBe(false);
+      },
+    );
+
+    test("compares enum and const as JSON values", () => {
+      const schema = { const: { name: "lint", codes: [0, 1] } };
+      expect(validateAgainstSchema({ codes: [0, 1], name: "lint" }, schema).valid).toBe(true);
+      expect(validateAgainstSchema({ codes: [1, 0], name: "lint" }, schema).valid).toBe(false);
+      expect(validateAgainstSchema(["a"], { enum: [["a"], ["b"]] }).valid).toBe(true);
+      expect(validateAgainstSchema("1", { enum: [1, 2] }).valid).toBe(false);
+      // Python writes a rounded small negative number as -0.0, which JSON.parse keeps as -0.
+      expect(validateAgainstSchema(JSON.parse("-0.0"), { const: 0 }).valid).toBe(true);
+    });
+
+    test("does not repeat a value that enum or const rejects, because it may be a secret", () => {
+      const secret = "sk-not-a-status";
+      for (const schema of [{ enum: ["passed", "failed"] }, { const: "passed" }]) {
+        const result = validateAgainstSchema(secret, schema);
+        expect(result.valid).toBe(false);
+        expect(result.errors.join()).not.toContain(secret);
+      }
+    });
+
+    test("leaves a value alone when the keyword is for another type", () => {
+      expect(validateAgainstSchema("5", { minItems: 9, maxItems: 0, minimum: 9, maximum: 0 }).valid).toBe(true);
+    });
+
+    test("reports every broken constraint, with its place", () => {
+      const schema = {
+        type: "object",
+        properties: {
+          status: { type: "string", enum: ["passed", "failed"] },
+          checks: {
+            type: "array",
+            minItems: 3,
+            items: { type: "object", properties: { score: { type: "number", minimum: 0, maximum: 1 } } },
+          },
+        },
+      };
+      const result = validateAgainstSchema({ status: "maybe", checks: [{ score: 0.5 }, { score: 7 }] }, schema);
+      expect(result.errors).toEqual([
+        'Expected status to be one of ["passed","failed"]',
+        "Expected checks to have at least 3 item(s), got 2",
+        "Expected checks[1].score to be at most 1, got 7",
+      ]);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Group 6: Keywords the validator ignores
+  // ---------------------------------------------------------------------------
+  describe("ignored keywords", () => {
+    test.each<[string, Record<string, unknown>, unknown]>([
+      ["pattern", { type: "string", pattern: "^[a-z]+$" }, "42"],
+      ["additionalProperties", { type: "object", additionalProperties: false }, { extra: true }],
+      ["$ref", { $ref: "#/definitions/name" }, 42],
+      // Supported keywords with a value of the wrong type.
+      ["enum", { enum: "passed" }, "maybe"],
+      ["minItems", { minItems: "2" }, ["only one"]],
+      ["maxItems", { maxItems: "1" }, ["one", "two"]],
+      ["minimum", { minimum: "0" }, -1],
+      ["maximum", { maximum: "1" }, 2],
+      // Supported keywords that have no effect without the matching `type`.
+      ["required", { required: ["name"] }, {}],
+      ["properties", { properties: { name: { type: "string" } } }, { name: 42 }],
+      ["items", { items: { type: "string" } }, [42]],
+      // `items` as a list of schemas, one per position.
+      ["items", { type: "array", items: [{ type: "string" }] }, [42]],
+    ])("reports %s when a value that breaks it passes: %j", (keyword, schema, wrongValue) => {
+      expect(validateAgainstSchema(wrongValue, schema).valid).toBe(true);
+      expect(findIgnoredKeywords(schema)).toEqual([`"${keyword}" at root`]);
+    });
+
+    test("names the place of each ignored keyword in a nested schema", () => {
+      const schema = {
+        type: "object",
+        properties: {
+          status: { type: "string", minLength: 1 },
+          report: { type: "object", properties: { score: { type: "number", multipleOf: 0.5 } } },
+          checks: {
+            type: "array",
+            uniqueItems: true,
+            items: { type: "object", properties: { name: { type: "string", pattern: "^[a-z]+$" } } },
+          },
+        },
+      };
+      expect(findIgnoredKeywords(schema)).toEqual([
+        '"minLength" at status',
+        '"multipleOf" at report.score',
+        '"uniqueItems" at checks',
+        '"pattern" at checks[].name',
+      ]);
+    });
+
+    test("reports nothing for supported keywords and annotations", () => {
+      const schema = {
+        $schema: "http://json-schema.org/draft-07/schema#",
+        title: "Check result",
+        type: "object",
+        required: ["checks"],
+        properties: {
+          checks: {
+            type: "array",
+            description: "One entry per check",
+            default: [],
+            items: { type: "string", examples: ["lint"] },
+          },
+        },
+      };
+      expect(findIgnoredKeywords(schema)).toEqual([]);
     });
   });
 });

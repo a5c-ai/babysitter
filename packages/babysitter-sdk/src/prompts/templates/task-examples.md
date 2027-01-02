@@ -82,7 +82,10 @@ export const verificationGateTask = defineTask('verification-gate', (args, taskC
 
 When downstream process code reads fields from a shell task's JSON result,
 declare a top-level `outputSchema`. Successful posts that do not match are
-rejected before `result.json` or `EFFECT_RESOLVED` is written.
+rejected before `result.json` or `EFFECT_RESOLVED` is written. Only `type`,
+`enum`, `const`, `minItems`, `maxItems`, `minimum`, `maximum`, `required`,
+`properties` and `items` are checked; other constraints, such as `pattern`, are
+ignored with a warning.
 
 ```javascript
 export const liveVerifyTask = defineTask('live-verify', (args, taskCtx) => ({
