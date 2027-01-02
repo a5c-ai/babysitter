@@ -561,6 +561,8 @@ export async function process(inputs, ctx) {
       applied.push({ ...rec, backupRef, verified: !!vf?.value?.verified });
       totalSavings += rec.savingsUsd || 0;
     } catch (e) {
+      // The SDK pauses a run by throwing: that is no failure of this step, pass it on. A cancelled step is a failure and stays here.
+      if (e?.isIntrinsic && e.name !== 'EffectCancelledError') throw e;
       ctx.log('warn', `Action ${rec.id} failed: ${e.message}`);
       skipped.push({ ...rec, reason: `apply-exception: ${e.message}` });
     }
